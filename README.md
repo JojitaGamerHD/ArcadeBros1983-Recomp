@@ -5,7 +5,9 @@
 [![Estado](https://img.shields.io/badge/estado-Completo-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 [![Plataforma](https://img.shields.io/badge/plataforma-Windows%20x64-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 
-**Versión estable v1.0.5** · [Descargar para Windows x64](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.5/ArcadeBros1983-Recomp-v1.0.5-Windows-x64.zip)
+**Windows x64 v1.0.6** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.6/ArcadeBros1983-Recomp-v1.0.6-Windows-x64.zip)
+
+**Android ARM64 1.0.5-android.6** · [Descargar APK](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.5/ArcadeBros1983-Recomp-1.0.5-android.6-arm64-v8a.apk) · [Guía de instalación y compilación](tools/android/README.md)
 
 El menú principal se abre con
 `Bin/ArcadeNativeHost.exe` antes de importar la ROM. El menú reúne los
@@ -19,7 +21,7 @@ sin fines comerciales y sin afiliación con Nintendo.
 
 ## Descargar y jugar
 
-Descarga `ArcadeBros1983-Recomp-v1.0.5-Windows-x64.zip`. [Release v1.0.5 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.5)
+Descarga `ArcadeBros1983-Recomp-v1.0.6-Windows-x64.zip`. [Release v1.0.6 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.6)
 
 1. Extrae el ZIP completo en una carpeta con permiso de escritura.
 2. Guarda tu ROM compatible de Mario Bros. (NES) como `rom/game.nes` en la
@@ -47,6 +49,12 @@ La release incluye un archivo `.zip.sha256` y el paquete lleva
 
 Para actualizar, cierra el programa, extrae el ZIP en una carpeta nueva y
 copia `Datos` y tu archivo `rom/game.nes` de la instalación anterior.
+
+## Cambios de v1.0.6 para Windows
+
+- **Bordes del juego** añade contornos negros al escenario, los personajes, los enemigos, las monedas y los indicadores de partida. Se puede activar desde **Opciones → Gráficos** en el menú principal y en pausa.
+- **Color del fondo** permite ajustar tono, saturación y brillo con los bordes activados. El color inicial es gris oscuro (`#191919`) y el ajuste se conserva entre partidas.
+- El fondo personalizado acompaña la fase, el final de fase y la pantalla de Game Over. El recuento de monedas del bonus usa el fondo original.
 
 ## Cambios de v1.0.5
 
@@ -257,9 +265,8 @@ opcional. Queda ampliar las pruebas a otros equipos, más fases, dos jugadores
 y distintos mandos. No se ha certificado el comportamiento en todos los
 equipos ni en una instalación independiente sin herramientas de desarrollo.
 
-El suavizado 120/180 sigue siendo experimental. La sincronización, su cobertura
-y su mejora perceptible necesitan más trabajo. Android queda para una etapa
-posterior al paquete Windows.
+El suavizado 120/180 en Windows sigue siendo experimental. La sincronización,
+su cobertura y su mejora perceptible necesitan más trabajo.
 
 ## Créditos y avisos
 

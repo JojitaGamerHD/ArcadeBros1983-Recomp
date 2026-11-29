@@ -1,5 +1,5 @@
 
-# Arcade Bros 1983 Recomp v1.0.5
+# Arcade Bros 1983 Recomp
 # Prepara NESRecomp y recomp-ui sin sobrescribir cambios locales.
 
 $ErrorActionPreference = 'Stop'
@@ -148,7 +148,7 @@ function Aplicar-ParchesMenu {
     foreach ($capa in $capasAndroid) { Aplicar-Parche $carpeta $capa "Android $nombre" }
 }
 
-Write-Host "`n=== PREPARANDO DEPENDENCIAS v1.0.5 ===" -ForegroundColor Cyan
+Write-Host "`n=== PREPARANDO DEPENDENCIAS ===" -ForegroundColor Cyan
 
 # 1. Comprobar los parches
 foreach ($parche in @($parcheMotor, $parcheUI, $menuMotor, $menuUI, $ajustesMotor, $ajustesUI,

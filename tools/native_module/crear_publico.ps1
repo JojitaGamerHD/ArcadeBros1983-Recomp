@@ -1,7 +1,7 @@
 param(
     [string]$Compilador,
     [string]$Python,
-    [string]$Version='1.0.5'
+    [string]$Version='1.0.6'
 )
 $ErrorActionPreference='Stop'
 # Windows PowerShell targets an older .NET compatibility profile by default.
