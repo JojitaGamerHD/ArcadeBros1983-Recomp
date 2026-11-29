@@ -7,6 +7,7 @@
 #include <mfreadwrite.h>
 #include <wrl/client.h>
 #include "music.h"
+#include "music_mixer.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -182,12 +183,5 @@ extern "C" void arcade_music_reset(void) { cursor = 0; }
 extern "C" size_t arcade_music_frame_count(void) { return music.size(); }
 extern "C" size_t arcade_music_cursor(void) { return cursor; }
 extern "C" void arcade_music_mix(int16_t *samples, size_t count, int enabled, int volume) {
-    if (!samples || !enabled || music.empty()) return;
-    volume = std::clamp(volume, 0, 100);
-    for (size_t i = 0; i < count; ++i) {
-        const int mixed = static_cast<int>(samples[i]) +
-            static_cast<int>(music[cursor]) * volume / 100;
-        samples[i] = static_cast<int16_t>(std::clamp(mixed, -32768, 32767));
-        if (++cursor == music.size()) cursor = 0;
-    }
+    if (enabled) arcade_mix_pcm(samples, count, volume, music, cursor);
 }

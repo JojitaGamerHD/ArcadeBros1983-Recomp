@@ -1,0 +1,24 @@
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14553,10 +14553,10 @@
+     if (option("MOSTRAR FPS:", arcade_yes_no(m->s.arcade_show_fps), y += rows.canvas.row))
+         m->s.arcade_show_fps = !m->s.arcade_show_fps;
+ #ifdef __ANDROID__
+-    constexpr int rates[] = {30, 60};
++    char value[16];
++    option("LÍMITE DE FPS:", "60", y += rows.canvas.row, false);
+ #else
+     constexpr int rates[] = {30, 60, 120, 180};
+-#endif
+     constexpr int rate_count = sizeof(rates) / sizeof(rates[0]);
+     const int* rate = std::find(std::begin(rates), std::end(rates), m->s.arcade_target_fps);
+     const int index = rate == std::end(rates) ? 1 : int(rate - std::begin(rates));
+@@ -14564,6 +14564,7 @@
+     std::snprintf(value, sizeof(value), "%d", rates[index]);
+     const int delta = option("LÍMITE DE FPS:", value, y += rows.canvas.row);
+     if (delta) m->s.arcade_target_fps = rates[(index + delta + rate_count) % rate_count];
++#endif
+     if (option("VSYNC:", arcade_yes_no(m->s.vsync != RECOMP_LAUNCHER_VSYNC_OFF),
+                y += rows.canvas.row, m->s.arcade_target_fps == 60))
+         launcher_model_toggle_vsync(m);

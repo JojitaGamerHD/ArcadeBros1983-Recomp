@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 typedef enum {
+    ARCADE_IMPORT_PENDING = -4,
     ARCADE_IMPORT_CANCELLED = -3,
     ARCADE_IMPORT_INVALID = -2,
     ARCADE_IMPORT_ERROR = -1,

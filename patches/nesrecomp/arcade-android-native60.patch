@@ -1,0 +1,32 @@
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -90,6 +90,7 @@
+ #include "cyc_arcade_filter.h"
+ #ifdef __ANDROID__
+ #include "cyc_arcade_filter_mask.h"
++#include "smooth_host.h"
+ #endif
+ #include "native_menu.h"
+ #include "native_mode.h"
+@@ -1978,6 +1979,12 @@
+         online=nes_netplay_active();
+         if(online&&cyc_net_leaving()){s_running=false;break;}
+ #endif
++#ifdef __ANDROID__
++        const bool high_refresh = s_set.fps_target == 120 && s_android_refresh_rate >= 119;
++#ifdef ARCADE_NATIVE_MENU
++        arcade_video_set_interpolation(high_refresh && !online && !s_uncapped);
++#endif
++#endif
+         if (online || (!open && !inactive)) {
+             cyc_host_window_replay(s_frames_done, st.buttons, CYC_INPUT_PLAYERS);
+             uint8_t pad0 = st.buttons[0], pad1 = st.buttons[1];
+@@ -2070,7 +2077,6 @@
+         Uint64 tnow = SDL_GetPerformanceCounter();
+         bool unpaced = fast || s_uncapped;
+ #ifdef __ANDROID__
+-        const bool high_refresh = s_set.fps_target == 120 && s_android_refresh_rate >= 119;
+         renderer_vsync(s_set.vsync && !unpaced && !high_refresh);
+ #else
+         renderer_vsync(s_set.vsync && !unpaced && s_set.fps_target == 60);

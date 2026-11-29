@@ -25,6 +25,16 @@ $disenoMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-diseno-menus.patch'
 $disenoUI = Join-Path $proyecto 'patches\recomp-ui\arcade-diseno-menus.patch'
 $filtrosMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.5-filtros.patch'
 $filtrosUI = Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.5-filtros.patch'
+$androidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android.patch'
+$androidUI = Join-Path $proyecto 'patches\recomp-ui\arcade-android.patch'
+$pantallaAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-display.patch'
+$pantallaAndroidUI = Join-Path $proyecto 'patches\recomp-ui\arcade-android-display.patch'
+$rendimientoAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-performance.patch'
+$rendimientoAndroidUI = Join-Path $proyecto 'patches\recomp-ui\arcade-android-performance.patch'
+$interfazAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-interface.patch'
+$interfazAndroidUI = Join-Path $proyecto 'patches\recomp-ui\arcade-android-interface.patch'
+$cadenciaAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-pacing.patch'
+$videoNativoAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-native60.patch'
 
 function Verificar-Comando {
     param([string]$mensaje)
@@ -89,36 +99,57 @@ function Aplicar-ParchesMenu {
         [string]$nombre,
         [string[]]$basesAnteriores = @(),
         [string]$diseno,
-        [string]$filtros
+        [string]$filtros,
+        [string]$android,
+        [string]$pantallaAndroid,
+        [string]$rendimientoAndroid,
+        [string]$interfazAndroid,
+        [string]$cadenciaAndroid,
+        [string]$videoNativoAndroid
     )
 
     # Las capas nuevas pueden cambiar el contexto de una capa anterior.
     # Comprobar primero la mas reciente evita intentar reaplicar la base.
+    $capasAndroid = @(@($android, $pantallaAndroid, $rendimientoAndroid, $interfazAndroid, $cadenciaAndroid, $videoNativoAndroid) |
+        Where-Object { $_ })
+    for ($i = $capasAndroid.Count - 1; $i -ge 0; --$i) {
+        if (Probar-ParcheAplicado $carpeta $capasAndroid[$i]) {
+            Write-Host "La compatibilidad Android de $nombre ya esta aplicada o lista para actualizar." -ForegroundColor Green
+            for ($j = $i + 1; $j -lt $capasAndroid.Count; ++$j) {
+                Aplicar-Parche $carpeta $capasAndroid[$j] "Android $nombre"
+            }
+            return
+        }
+    }
     if ($filtros -and (Probar-ParcheAplicado $carpeta $filtros)) {
         Write-Host "Los filtros de $nombre ya estan aplicados." -ForegroundColor Green
-        return
-    }
-    if (!$diseno -or !(Probar-ParcheAplicado $carpeta $diseno)) {
-        if (!(Probar-ParcheAplicado $carpeta $grid)) {
-            if (!(Probar-ParcheAplicado $carpeta $ajustes)) {
-                if (!(Probar-ParcheAplicado $carpeta $menu)) {
-                    Aplicar-Parche $carpeta $base $nombre $basesAnteriores
-                    Aplicar-Parche $carpeta $menu "Menu nativo $nombre"
+    } else {
+        if (!$diseno -or !(Probar-ParcheAplicado $carpeta $diseno)) {
+            if (!(Probar-ParcheAplicado $carpeta $grid)) {
+                if (!(Probar-ParcheAplicado $carpeta $ajustes)) {
+                    if (!(Probar-ParcheAplicado $carpeta $menu)) {
+                        Aplicar-Parche $carpeta $base $nombre $basesAnteriores
+                        Aplicar-Parche $carpeta $menu "Menu nativo $nombre"
+                    }
+                    Aplicar-Parche $carpeta $ajustes "Ajustes del menu $nombre"
                 }
-                Aplicar-Parche $carpeta $ajustes "Ajustes del menu $nombre"
+                Aplicar-Parche $carpeta $grid "Grid $nombre"
             }
-            Aplicar-Parche $carpeta $grid "Grid $nombre"
+            if ($diseno) { Aplicar-Parche $carpeta $diseno "Diseno de menus $nombre" }
         }
-        if ($diseno) { Aplicar-Parche $carpeta $diseno "Diseno de menus $nombre" }
+        if ($filtros) { Aplicar-Parche $carpeta $filtros "Filtros visuales $nombre" }
     }
-    if ($filtros) { Aplicar-Parche $carpeta $filtros "Filtros visuales $nombre" }
+    foreach ($capa in $capasAndroid) { Aplicar-Parche $carpeta $capa "Android $nombre" }
 }
 
 Write-Host "`n=== PREPARANDO DEPENDENCIAS v1.0.5 ===" -ForegroundColor Cyan
 
 # 1. Comprobar los parches
 foreach ($parche in @($parcheMotor, $parcheUI, $menuMotor, $menuUI, $ajustesMotor, $ajustesUI,
-                     $gridMotor, $gridUI, $disenoMotor, $disenoUI, $filtrosMotor, $filtrosUI)) {
+                     $gridMotor, $gridUI, $disenoMotor, $disenoUI, $filtrosMotor, $filtrosUI,
+                     $androidMotor, $androidUI, $pantallaAndroidMotor, $pantallaAndroidUI,
+                     $rendimientoAndroidMotor, $rendimientoAndroidUI, $interfazAndroidMotor, $interfazAndroidUI,
+                     $cadenciaAndroidMotor, $videoNativoAndroidMotor)) {
     if (!(Test-Path $parche -PathType Leaf)) {
         throw "No se encontro el parche: $parche"
     }
@@ -160,7 +191,9 @@ Aplicar-ParchesMenu $motor $parcheMotor $menuMotor $ajustesMotor $gridMotor 'NES
     (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1-editor.patch'),
     (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1-colores.patch'),
     (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1.patch'),
-    (Join-Path $proyecto 'patches\nesrecomp\arcade-v0.9.patch')) -diseno $disenoMotor -filtros $filtrosMotor
+    (Join-Path $proyecto 'patches\nesrecomp\arcade-v0.9.patch')) -diseno $disenoMotor -filtros $filtrosMotor `
+    -android $androidMotor -pantallaAndroid $pantallaAndroidMotor -rendimientoAndroid $rendimientoAndroidMotor `
+    -interfazAndroid $interfazAndroidMotor -cadenciaAndroid $cadenciaAndroidMotor -videoNativoAndroid $videoNativoAndroidMotor
 
 # 3. Preparar recomp-ui
 if (!(Test-Path (Join-Path $ui '.git'))) {
@@ -186,7 +219,9 @@ if ($actualUI -ne $revisionUI) {
 Aplicar-ParchesMenu $ui $parcheUI $menuUI $ajustesUI $gridUI 'recomp-ui' @(
     (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.1-colores.patch'),
     (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.1.patch'),
-    (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.patch')) -diseno $disenoUI -filtros $filtrosUI
+    (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.patch')) -diseno $disenoUI -filtros $filtrosUI `
+    -android $androidUI -pantallaAndroid $pantallaAndroidUI -rendimientoAndroid $rendimientoAndroidUI `
+    -interfazAndroid $interfazAndroidUI
 
 # 4. Compilar el recompilador de NES
 $carpetaBuild = Join-Path $motor 'build\recompiler'

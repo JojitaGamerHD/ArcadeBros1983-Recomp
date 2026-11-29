@@ -1,0 +1,492 @@
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -2,6 +2,7 @@
+  * cyc_settings.c - config.ini for the windowed cycle host (cyc_settings.h).
+  */
+ #include "cyc_settings.h"
++#include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
+ 
+ #include <ctype.h>
+@@ -161,14 +162,20 @@
+             }
+             else if (eq_ci(key, "FrameColor")) bad = !parse_rgb24(val, &s->frame_rgb);
+             else if (eq_ci(key, "VisualFilter")) bad = !parse_display_range(val, ARCADE_FILTER_COUNT - 1, &s->visual_filter);
++            else if (eq_ci(key, "DisplayAspect")) bad = !parse_display_range(val, ARCADE_ASPECT_COUNT - 1, &s->display_aspect);
+             else if (eq_ci(key, "GridIntensity")) bad = !parse_display_range(val, 100, &s->grid_intensity);
+             else if (eq_ci(key, "ScanlineIntensity")) bad = !parse_display_range(val, 100, &s->scanline_intensity);
+             else if (eq_ci(key, "CrtIntensity")) bad = !parse_display_range(val, 100, &s->crt_intensity);
+             else if (eq_ci(key, "TargetFPS")) {
+                 bad = !parse_int(val, &v);
+                 if (!bad) {
+-                    if (v == 30 || v == 60 || v == 120 || v == 180)
++                    if (v == 30 || v == 60 || v == 120 || v == 180) {
++#ifdef __ANDROID__
++                        s->fps_target = v == 30 ? 30 : 60;
++#else
+                         s->fps_target = v;
++#endif
++                    }
+                     else bad = true;
+                 }
+             }
+@@ -263,6 +270,9 @@
+     fprintf(f, "FrameMode = %d\nFrameColor = #%06X\n", s->frame_mode,
+             (unsigned)s->frame_rgb);
+     fprintf(f, "VisualFilter = %d\nGridIntensity = %d\n", s->visual_filter, s->grid_intensity);
++#ifdef __ANDROID__
++    fprintf(f, "DisplayAspect = %d\n", s->display_aspect);
++#endif
+     fprintf(f, "ScanlineIntensity = %d\nCrtIntensity = %d\n", s->scanline_intensity, s->crt_intensity);
+     fprintf(f, "TargetFPS = %d\n", s->fps_target);
+     fprintf(f, "[Audio]\nEnabled = %d\nVolume = %d\n", s->audio_enabled, s->volume);
+diff --git a/runner/cyc/cyc_settings.h b/runner/cyc/cyc_settings.h
+--- a/runner/cyc/cyc_settings.h
++++ b/runner/cyc/cyc_settings.h
+@@ -42,6 +42,7 @@
+     int  frame_mode;        /* 0 off, 1 classic */
+     uint32_t frame_rgb;     /* RGB24 */
+     int  visual_filter;     /* ARCADE_FILTER_* */
++    int  display_aspect;    /* ARCADE_ASPECT_* */
+     int  grid_intensity;     /* 0..100 */
+     int  scanline_intensity;
+     int  crt_intensity;
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -12,6 +12,7 @@
+ #include "native_title_audio.h"
+ #endif
+ #include "cyc_settings.h"
++#include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
+ #include "cyc_diagnostics.h"
+ 
+@@ -66,6 +67,7 @@
+     io->linear_filter = s->linear_filter;
+     /* ARCADE_OPTIONS_V070: shared with the in-game settings. */
+     io->arcade_show_fps = s->show_fps;
++    io->arcade_display_aspect = s->display_aspect;
+     io->arcade_frame_mode = s->frame_mode;
+     io->arcade_frame_rgb = s->frame_rgb;
+     io->arcade_visual_filter = s->visual_filter;
+@@ -113,6 +115,8 @@
+     s->integer_scale = io->integer_scale != 0;
+     s->linear_filter = io->linear_filter != 0;
+     s->show_fps = io->arcade_show_fps != 0;
++    if (arcade_aspect_valid(io->arcade_display_aspect))
++        s->display_aspect = io->arcade_display_aspect;
+     if (io->arcade_frame_mode == 0 || io->arcade_frame_mode == 1)
+         s->frame_mode = io->arcade_frame_mode;
+     if (io->arcade_frame_rgb <= UINT32_C(0xFFFFFF))
+@@ -128,8 +132,12 @@
+     s->music_enabled = io->arcade_music_enabled != 0;
+     s->music_volume = io->arcade_music_volume < 0 ? 0 : io->arcade_music_volume > 100 ? 100 : io->arcade_music_volume;
+     const int target = io->arcade_target_fps;
++#ifdef __ANDROID__
++    s->fps_target = target == 30 ? 30 : 60;
++#else
+     s->fps_target = (target == 30 || target == 60 || target == 120 || target == 180)
+         ? target : 60;
++#endif
+     /* SDL2 cannot do adaptive (no swap-interval API on the 2D renderer), so
+      * Adaptive and On both mean synced presents. */
+     s->vsync = io->vsync == RECOMP_LAUNCHER_VSYNC_ON || io->vsync == RECOMP_LAUNCHER_VSYNC_ADAPTIVE;
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -7,6 +7,7 @@
+  */
+ #include "cyc_ui.h"
+ #include "cyc_settings.h"
++#include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
+ 
+ #include "cyc_core.h"
+@@ -222,9 +223,17 @@
+ static const int HLE_VALUES[] = { -1, 1, 0 };
+ 
+ static const char *const ARCADE_FPS_CHOICES[] = {
++#ifdef __ANDROID__
++    "30 FPS", "60 FPS"
++#else
+     "30 FPS", "60 FPS", "120 FPS", "180 FPS"
++#endif
+ };
++#ifdef __ANDROID__
++static const int ARCADE_FPS_VALUES[] = {30, 60};
++#else
+ static const int ARCADE_FPS_VALUES[] = {30, 60, 120, 180};
++#endif
+ static bool is_key(const RecompRuntimeUiItem *it, const char *k) { return it->key && !strcmp(it->key, k); }
+ static bool game_row(const RecompRuntimeUiItem *it)
+ {
+@@ -329,6 +338,11 @@
+ 
+     add(RECOMP_RUNTIME_UI_KEY_FULLSCREEN, graphics, "Modo de pantalla", NULL,
+         RECOMP_RUNTIME_UI_CHOICE, 0, 1, 1, fullscreen, 2, NULL);
++#ifdef __ANDROID__
++    add(ARCADE_ASPECT_KEY, graphics, "Relación de aspecto", NULL,
++        RECOMP_RUNTIME_UI_CHOICE, 0, ARCADE_ASPECT_COUNT - 1, 1,
++        arcade_aspect_names, ARCADE_ASPECT_COUNT, NULL);
++#endif
+     add(RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE, graphics, "Escalado entero", NULL,
+         RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+     if (extras && extras->view_modes && extras->set_view_mode) {
+@@ -419,6 +433,7 @@
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) *out = s->integer_scale;
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_LINEAR_FILTER)) *out = s->linear_filter;
+ #ifdef ARCADE_NATIVE_MENU
++    else if (is_key(it, ARCADE_ASPECT_KEY)) *out = s->display_aspect;
+     else if (is_key(it, "cyc.arcade.visual_filter")) *out = s->visual_filter;
+     else if (is_key(it, ARCADE_FILTER_INTENSITY_KEY)) {
+         const int *value = arcade_filter_intensity(s->visual_filter, &s->grid_intensity,
+@@ -473,6 +488,10 @@
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) s->integer_scale = v != 0;
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_LINEAR_FILTER)) s->linear_filter = v != 0;
+ #ifdef ARCADE_NATIVE_MENU
++    else if (is_key(it, ARCADE_ASPECT_KEY)) {
++        if (!arcade_aspect_valid(v)) return 0;
++        s->display_aspect = v;
++    }
+     else if (is_key(it, "cyc.arcade.visual_filter")) {
+         if (!arcade_filter_valid(v)) return 0;
+         s->visual_filter = v;
+@@ -494,7 +513,10 @@
+     else if (is_key(it, "cyc.arcade.show_fps")) s->show_fps = v != 0;
+     else if (is_key(it, "cyc.arcade.vsync")) s->vsync = v != 0;
+     else if (is_key(it, "cyc.arcade.target_fps")) {
+-        if (v != 30 && v != 60 && v != 120 && v != 180) return 0;
++        bool supported = false;
++        for (size_t i = 0; i < sizeof(ARCADE_FPS_VALUES) / sizeof(ARCADE_FPS_VALUES[0]); ++i)
++            if (v == ARCADE_FPS_VALUES[i]) supported = true;
++        if (!supported) return 0;
+         s->fps_target = v;
+     }
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_AUDIO)) s->audio_enabled = v != 0;
+@@ -729,7 +751,10 @@
+             if (s_item_count < sizeof(s_items) / sizeof(s_items[0])) s_items[s_item_count++] = x->menu_items[i];
+     add_mod_rows();
+     add("cyc.arcade.show_fps", "Gráficos", "Mostrar FPS", "Muestra los FPS de NES y pantalla.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+-    add("cyc.arcade.target_fps", "Gráficos", "Límite de FPS", "La NES mantiene su velocidad original.", RECOMP_RUNTIME_UI_CHOICE, 30, 180, 30, ARCADE_FPS_CHOICES, 4, ARCADE_FPS_VALUES);
++    const size_t fps_count = sizeof(ARCADE_FPS_VALUES) / sizeof(ARCADE_FPS_VALUES[0]);
++    add("cyc.arcade.target_fps", "Gráficos", "Límite de FPS", "La NES mantiene su velocidad original.",
++        RECOMP_RUNTIME_UI_CHOICE, 30, ARCADE_FPS_VALUES[fps_count - 1], 30,
++        ARCADE_FPS_CHOICES, fps_count, ARCADE_FPS_VALUES);
+     /* ARCADE_OPTIONS_V070 */
+     add("cyc.arcade.vsync", "Gráficos", "VSync", "Solo se aplica con el limite de 60 FPS.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+     CycZapperState gun;
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -82,7 +82,11 @@
+ #ifdef ARCADE_NATIVE_MENU
+ #include "arcade_frame.h"
+ #include "arcade_grid.h"
++#include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
++#ifdef __ANDROID__
++#include "cyc_arcade_filter_mask.h"
++#endif
+ #include "native_menu.h"
+ #include "native_mode.h"
+ #include "cyc_mod.h"
+@@ -283,6 +287,10 @@
+ static SDL_Texture  *s_tex;
+ #ifdef ARCADE_NATIVE_MENU
+ static SDL_Texture  *s_sharp_tex;
++#ifdef __ANDROID__
++static SDL_Texture  *s_filter_tex;
++static int s_filter_w, s_filter_h, s_filter_kind, s_filter_intensity;
++#endif
+ #endif
+ static int           s_tex_w, s_tex_h;
+ /* ARCADE_SMOOTH_PRESENT_V090: upload dimensions may exceed logical pixels. */
+@@ -467,6 +475,18 @@
+ static int picture_h(void) { return s_tex_h / (int)(s_texture_scale ? s_texture_scale : 1); }
+ static int logical_h(void) { return picture_h() + (s_bar ? BAR_ROWS : 0); }
+ 
++#ifdef ARCADE_NATIVE_MENU
++static ArcadeFrame picture_frame_layout(int w, int h)
++{
++#ifdef __ANDROID__
++    const ArcadeAspect aspect = arcade_display_aspect(s_set.display_aspect, 256, 240);
++    return arcade_frame_layout_aspect(w, h, aspect.w, aspect.h);
++#else
++    return arcade_frame_layout(w, h);
++#endif
++}
++#endif
++
+ static void apply_picture_scale(void)
+ {
+     int ow = 0, oh = 0;
+@@ -480,9 +500,25 @@
+     if (SDL_RenderGetIntegerScale(s_ren) != integer)
+         SDL_RenderSetIntegerScale(s_ren, integer);
+ #ifdef ARCADE_NATIVE_MENU
++#ifdef __ANDROID__
++    if (arcade_menu_active() && s_set.display_aspect != ARCADE_ASPECT_NATIVE && ow > 0 && oh > 0) {
++        const int w = picture_w(), h = logical_h();
++        const ArcadeAspect aspect = arcade_display_aspect(s_set.display_aspect, w, h);
++        const ArcadeRect drawable = {0, 0, ow, oh};
++        const ArcadeRect area = s_set.frame_mode == 1 ? picture_frame_layout(ow, oh).inner : drawable;
++        const ArcadeRect picture = arcade_fit_aspect_picture(area, aspect.w, aspect.h, h, s_set.integer_scale);
++        if (picture.w > 0 && picture.h > 0) {
++            const SDL_Rect viewport = {picture.x, picture.y, picture.w, picture.h};
++            SDL_RenderSetScale(s_ren, 1.0f, 1.0f);
++            SDL_RenderSetViewport(s_ren, &viewport);
++            SDL_RenderSetScale(s_ren, (float)picture.w / w, (float)picture.h / h);
++        }
++        return;
++    }
++#endif
+     if (arcade_menu_active() && s_set.frame_mode == 1 && ow > 0 && oh > 0) {
+         const int w = picture_w(), h = logical_h();
+-        const ArcadeRect picture = arcade_fit_picture(arcade_frame_layout(ow, oh).inner,
++        const ArcadeRect picture = arcade_fit_picture(picture_frame_layout(ow, oh).inner,
+                                                        w, h, s_set.integer_scale);
+         if (picture.w > 0 && picture.h > 0) {
+             const SDL_Rect viewport = {picture.x, picture.y, picture.w, picture.h};
+@@ -1234,6 +1270,10 @@
+     Uint8 r, Uint8 g, Uint8 b)
+ {
+     SDL_SetRenderDrawColor(s_ren, r, g, b, 255);
++#ifdef __ANDROID__
++    SDL_Point points[64 * 5 * 3];
++    int count = 0;
++#endif
+ 
+     for (const char *p = texto; *p; ++p, x += 4) {
+         const uint8_t *glifo = cyc_overlay_glyph(*p);
+@@ -1243,15 +1283,26 @@
+         for (int fila = 0; fila < 5; ++fila) {
+             for (int col = 0; col < 3; ++col) {
+                 if (glifo[fila] & (4 >> col)) {
++#ifdef __ANDROID__
++                    points[count++] = (SDL_Point){x + col, y + fila};
++                    if (count == (int)SDL_arraysize(points)) {
++                        SDL_RenderDrawPoints(s_ren, points, count);
++                        count = 0;
++                    }
++#else
+                     SDL_RenderDrawPoint(
+                         s_ren,
+                         x + col,
+                         y + fila
+                     );
++#endif
+                 }
+             }
+         }
+     }
++#ifdef __ANDROID__
++    if (count) SDL_RenderDrawPoints(s_ren, points, count);
++#endif
+ }
+ 
+ static void arcade_fps_dibujar(void)
+@@ -1296,7 +1347,7 @@
+ {
+     int w = 0, h = 0;
+     SDL_GetRendererOutputSize(s_ren, &w, &h);
+-    const ArcadeFrame frame = arcade_frame_layout(w, h);
++    const ArcadeFrame frame = picture_frame_layout(w, h);
+     if (!frame.border) return;
+ 
+     float scale_x, scale_y;
+@@ -1339,6 +1390,43 @@
+     }
+ }
+ 
++#ifdef __ANDROID__
++static void reset_picture_filter(void)
++{
++    if (s_filter_tex) SDL_DestroyTexture(s_filter_tex);
++    s_filter_tex = NULL;
++}
++
++static bool draw_cached_filter(int filter, int intensity, int width, int height)
++{
++    if (!s_filter_tex || width != s_filter_w || height != s_filter_h) {
++        reset_picture_filter();
++        s_filter_tex = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_ARGB8888,
++                                         SDL_TEXTUREACCESS_STREAMING, width, height);
++        if (!s_filter_tex) return false;
++        if (SDL_SetTextureBlendMode(s_filter_tex, SDL_BLENDMODE_MOD) != 0) {
++            reset_picture_filter();
++            return false;
++        }
++        SDL_SetTextureScaleMode(s_filter_tex, SDL_ScaleModeNearest);
++        s_filter_w = width;
++        s_filter_h = height;
++        s_filter_kind = ARCADE_FILTER_NONE;
++    }
++    if (filter != s_filter_kind || intensity != s_filter_intensity) {
++        void *pixels;
++        int pitch;
++        if (SDL_LockTexture(s_filter_tex, NULL, &pixels, &pitch) != 0) return false;
++        arcade_filter_mask(pixels, (size_t)pitch / sizeof(uint32_t), width, height, filter, intensity);
++        SDL_UnlockTexture(s_filter_tex);
++        s_filter_kind = filter;
++        s_filter_intensity = intensity;
++    }
++    const SDL_Rect area = {0, 0, width, height};
++    return SDL_RenderCopy(s_ren, s_filter_tex, NULL, &area) == 0;
++}
++#endif
++
+ static void draw_picture_filter(void)
+ {
+     enum { NES_WIDTH = 256, NES_HEIGHT = 240 };
+@@ -1359,6 +1447,12 @@
+     const bool grid = filter == ARCADE_FILTER_GRID;
+     const bool crt = filter == ARCADE_FILTER_CRT;
+     if (grid ? arcade_grid_visible(width, height, NES_WIDTH, NES_HEIGHT) : height / 2 >= NES_HEIGHT) {
++#ifdef __ANDROID__
++        if (draw_cached_filter(filter, *intensity, width, height)) {
++            SDL_RenderSetScale(s_ren, scale_x, scale_y);
++            return;
++        }
++#endif
+         SDL_Rect lines[NES_WIDTH + NES_HEIGHT];
+         int count = 0;
+         if (grid) {
+@@ -1721,6 +1815,10 @@
+         SDL_Event ev;
+         bool open = menu_open();
+         while (SDL_PollEvent(&ev)) {
++#if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
++            if (ev.type == SDL_RENDER_DEVICE_RESET || ev.type == SDL_RENDER_TARGETS_RESET)
++                reset_picture_filter();
++#endif
+ #ifdef CYC_WITH_RECOMP_UI
+             cyc_ui_process_event(&ev);
+             if (cyc_ui_text_owns_event(cyc_ui_text_input_active(), &ev)) continue;
+@@ -1939,10 +2037,12 @@
+         /* The game's optional compositor receives a rational subframe time;
+          * all UI, unpaced and online pictures keep the native path. */
+         s_arcade_present_part = 0;
++#ifndef __ANDROID__
+         s_arcade_present_parts =
+             !unpaced && !open && !inactive && !loading && !online && !s_vsync_active &&
+             (s_set.fps_target == 120 || s_set.fps_target == 180)
+             ? (unsigned)(s_set.fps_target / 60) : 1;
++#endif
+         bool present = cyc_frame_present_due(tnow, next, frame_ticks, shown,
+                                              s_vsync_active, unpaced || open || inactive);
+         /* Arcade v0.5: 30 FPS solo afecta la presentacion. */
+@@ -2079,6 +2179,9 @@
+     SDL_DestroyTexture(s_tex);
+ #ifdef ARCADE_NATIVE_MENU
+     if (s_sharp_tex) SDL_DestroyTexture(s_sharp_tex);
++#ifdef __ANDROID__
++    reset_picture_filter();
++#endif
+ #endif
+     SDL_DestroyRenderer(s_ren);
+     if (!shared_window) {
+diff --git a/runner/cyc/cyc_arcade_aspect.h b/runner/cyc/cyc_arcade_aspect.h
+new file mode 100644
+--- /dev/null
++++ b/runner/cyc/cyc_arcade_aspect.h
+@@ -0,0 +1,32 @@
++#ifndef CYC_ARCADE_ASPECT_H
++#define CYC_ARCADE_ASPECT_H
++
++#define ARCADE_ASPECT_KEY "cyc.arcade.display_aspect"
++
++enum {
++    ARCADE_ASPECT_NATIVE,
++    ARCADE_ASPECT_SQUARE,
++    ARCADE_ASPECT_STANDARD,
++    ARCADE_ASPECT_WIDE,
++    ARCADE_ASPECT_COUNT
++};
++
++static const char *const arcade_aspect_names[ARCADE_ASPECT_COUNT] = {
++    "NATIVA", "1:1", "4:3", "16:9"
++};
++
++typedef struct { int w, h; } ArcadeAspect;
++
++static inline int arcade_aspect_valid(int index)
++{
++    return index >= 0 && index < ARCADE_ASPECT_COUNT;
++}
++
++static inline ArcadeAspect arcade_display_aspect(int index, int source_w, int source_h)
++{
++    const ArcadeAspect native = {source_w, source_h};
++    static const ArcadeAspect ratios[ARCADE_ASPECT_COUNT] = {{0, 0}, {1, 1}, {4, 3}, {16, 9}};
++    return index > ARCADE_ASPECT_NATIVE && arcade_aspect_valid(index) ? ratios[index] : native;
++}
++
++#endif
+diff --git a/runner/cyc/cyc_arcade_filter_mask.h b/runner/cyc/cyc_arcade_filter_mask.h
+new file mode 100644
+--- /dev/null
++++ b/runner/cyc/cyc_arcade_filter_mask.h
+@@ -0,0 +1,61 @@
++#ifndef CYC_ARCADE_FILTER_MASK_H
++#define CYC_ARCADE_FILTER_MASK_H
++
++#include "arcade_grid.h"
++#include "cyc_arcade_filter.h"
++
++/* An opaque white texel leaves the picture unchanged in SDL_BLENDMODE_MOD. */
++static inline uint32_t arcade_mask_gray(int gain)
++{
++    return UINT32_C(0xff000000) | (uint32_t)gain * UINT32_C(0x010101);
++}
++
++static inline void arcade_filter_mask(uint32_t *pixels, size_t pitch, int width, int height,
++                                      int filter, int intensity)
++{
++    enum { W = 256, H = 240 };
++    const int alpha = arcade_grid_alpha(intensity);
++    const int grid_gain = 255 - alpha;
++    for (int y = 0; y < height; ++y)
++        for (int x = 0; x < width; ++x)
++            pixels[(size_t)y * pitch + x] = UINT32_C(0xffffffff);
++
++    if (filter == ARCADE_FILTER_GRID) {
++        for (int col = 1; col < W; ++col) {
++            const int x = arcade_grid_offset(width, col, W);
++            for (int y = 0; y < height; ++y) pixels[(size_t)y * pitch + x] = arcade_mask_gray(grid_gain);
++        }
++        const uint32_t crossing = arcade_mask_gray((grid_gain * grid_gain + 127) / 255);
++        for (int row = 1; row < H; ++row) {
++            uint32_t *line = pixels + (size_t)arcade_grid_offset(height, row, H) * pitch;
++            for (int x = 0; x < width; ++x)
++                line[x] = line[x] == UINT32_C(0xffffffff) ? arcade_mask_gray(grid_gain) : crossing;
++        }
++        return;
++    }
++
++    const int crt = filter == ARCADE_FILTER_CRT;
++    const uint32_t shade = arcade_mask_gray(255 - (crt ? alpha * 3 / 4 : alpha));
++    for (int row = 0; row < H; ++row) {
++        const int bottom = arcade_grid_offset(height, row + 1, H);
++        const int band = arcade_scanline_width(bottom - arcade_grid_offset(height, row, H));
++        for (int y = bottom - band; y < bottom; ++y)
++            for (int x = 0; x < width; ++x)
++                pixels[(size_t)y * pitch + x] = shade;
++    }
++    if (crt && width / 3 >= W) {
++        const int mask_gain = arcade_crt_mask_gain(intensity);
++        for (int y = 0; y < height; ++y) {
++            uint32_t *line = pixels + (size_t)y * pitch;
++            const int primary = (int)(line[0] & 0xff);
++            const int secondary = (primary * mask_gain + 127) / 255;
++            const uint32_t base = arcade_mask_gray(secondary);
++            const uint32_t difference = (uint32_t)(primary ^ secondary);
++            const uint32_t channels[] = {base ^ (difference << 16), base ^ (difference << 8), base ^ difference};
++            for (int x = 0; x < width; ++x)
++                line[x] = channels[x % 3];
++        }
++    }
++}
++
++#endif

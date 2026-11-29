@@ -1,0 +1,90 @@
+#include <SDL.h>
+#include <SDL_system.h>
+#include <jni.h>
+#include <unistd.h>
+
+#include "native_import.h"
+#include "native_menu.h"
+#include "native_mode.h"
+#include "native_title_audio.h"
+#include "android_display.h"
+
+static const char rom_file[] = "game.nes";
+static SDL_Window *window;
+static int mode = ARCADE_MODE_NONE;
+
+int arcade_host_main(int argc, char **argv);
+
+int arcade_android_display_rate(int requested_rate)
+{
+    JNIEnv *env = SDL_AndroidGetJNIEnv();
+    if (!env) return 60;
+    jobject activity = SDL_AndroidGetActivity();
+    if (!activity) return 60;
+
+    jclass type = (*env)->GetObjectClass(env, activity);
+    jmethodID method = type ? (*env)->GetMethodID(env, type, "configureDisplayRate", "(I)I") : NULL;
+    const jint rate = method ? (*env)->CallIntMethod(env, activity, method, (jint)requested_rate) : 0;
+    const bool error = (*env)->ExceptionCheck(env) != JNI_FALSE;
+    if (error) (*env)->ExceptionClear(env);
+    if (type) (*env)->DeleteLocalRef(env, type);
+    (*env)->DeleteLocalRef(env, activity);
+    return !error && rate > 0 ? rate : 60;
+}
+
+bool arcade_menu_active(void) { return true; }
+SDL_Window **arcade_menu_window(void) { return &window; }
+bool arcade_menu_rom_ready(void) { return access(rom_file, R_OK) == 0; }
+int arcade_menu_mode(void) { return mode; }
+const char *arcade_menu_rom(void) { return mode == ARCADE_MODE_NONE ? NULL : rom_file; }
+void arcade_menu_end_game(void) { mode = ARCADE_MODE_NONE; }
+
+static bool request_rom(void)
+{
+    JNIEnv *env = SDL_AndroidGetJNIEnv();
+    if (!env) return false;
+    jobject activity = SDL_AndroidGetActivity();
+    if (!activity) return false;
+    jclass type = (*env)->GetObjectClass(env, activity);
+    jmethodID method = type ? (*env)->GetMethodID(env, type, "chooseRom", "()V") : NULL;
+    if (method) (*env)->CallVoidMethod(env, activity, method);
+    const bool error = (*env)->ExceptionCheck(env) != JNI_FALSE;
+    if (error) (*env)->ExceptionClear(env);
+    if (type) (*env)->DeleteLocalRef(env, type);
+    (*env)->DeleteLocalRef(env, activity);
+    return method && !error;
+}
+
+int arcade_menu_action(int action)
+{
+    if (action < 0) return request_rom() ? ARCADE_IMPORT_PENDING : ARCADE_IMPORT_ERROR;
+    if (!arcade_menu_rom_ready()) return ARCADE_IMPORT_MISSING;
+    mode = action;
+    SDL_Log("Arcade Bros: modo %d listo; módulo nativo Android.", action);
+    return ARCADE_IMPORT_READY;
+}
+
+/* SDL's Java bootstrap finds this entry point with dlsym. */
+__attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
+{
+    const char *data = SDL_AndroidGetInternalStoragePath();
+    if (!data || chdir(data) != 0) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "No se pudo abrir el almacenamiento de Arcade Bros.");
+        return 2;
+    }
+    SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
+    char app_name[] = "ArcadeBros1983Recomp";
+    char config_arg[] = "--config";
+    char config[] = "config.ini";
+    char *args[] = {argc > 0 ? argv[0] : app_name, config_arg, config, NULL};
+    SDL_Log("Arcade Bros Android: iniciando interfaz.");
+    const int result = arcade_host_main(3, args);
+    arcade_title_audio_set_rom(NULL);
+    if (window) SDL_DestroyWindow(window);
+    SDL_Quit();
+    return result;
+}

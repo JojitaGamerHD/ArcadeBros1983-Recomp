@@ -1,4 +1,7 @@
 #include "native_title_audio.h"
+#ifdef __ANDROID__
+#include "native_menu.h"
+#endif
 #include "protocol.h"
 #include "cyc_core.h"
 #include "cyc_mod.h"
@@ -62,8 +65,8 @@ void arcade_title_audio_restart(void)
 void arcade_title_audio_set_rom(const char *path)
 {
     arcade_title_audio_restart();
-    free(title_rom);
-    title_rom = path ? _strdup(path) : NULL;
+    SDL_free(title_rom);
+    title_rom = path ? SDL_strdup(path) : NULL;
 }
 
 static bool start_title(void)
@@ -115,6 +118,9 @@ static void update_device(bool audio)
 
 const uint32_t *arcade_title_audio_update(int enabled, int volume, int show_demo)
 {
+#ifdef __ANDROID__
+    if (!title_rom && arcade_menu_rom_ready()) arcade_title_audio_set_rom("game.nes");
+#endif
     if (!title_rom) return NULL;
     if (!attempted) {
         attempted = true;

@@ -1,0 +1,270 @@
+diff --git a/runner/cyc/ppu_implementation.h b/runner/cyc/ppu_implementation.h
+--- a/runner/cyc/ppu_implementation.h
++++ b/runner/cyc/ppu_implementation.h
+@@ -8,7 +8,7 @@
+ #if NESRECOMP_PPU_HLE != 0 && NESRECOMP_PPU_HLE != 1
+ #error "NESRECOMP_PPU_HLE must be 0 (LLE) or 1 (HLE)"
+ #endif
+-#if NESRECOMP_PPU_HLE && !defined(__SSE2__) && !defined(_M_X64) && (!defined(_M_IX86_FP) || _M_IX86_FP < 2)
+-#error "The packed PPU HLE experiment requires an SSE2 build; select LLE on other hosts"
++#if NESRECOMP_PPU_HLE && !defined(__aarch64__) && !defined(__SSE2__) && !defined(_M_X64) && (!defined(_M_IX86_FP) || _M_IX86_FP < 2)
++#error "The packed PPU requires AArch64 NEON or SSE2; select LLE on other hosts"
+ #endif
+ #endif
+diff --git a/runner/cyc/ppu_hle_kernel.h b/runner/cyc/ppu_hle_kernel.h
+--- a/runner/cyc/ppu_hle_kernel.h
++++ b/runner/cyc/ppu_hle_kernel.h
+@@ -3,7 +3,11 @@
+ 
+ #include <stdbool.h>
+ #include <stdint.h>
++#if defined(__aarch64__)
++#include <arm_neon.h>
++#else
+ #include <emmintrin.h>
++#endif
+ #ifdef _MSC_VER
+ #include <intrin.h>
+ #endif
+@@ -75,6 +79,36 @@
+ 
+ /* The eight sprite output units form one native batch. Counters and planes
+  * remain the interface consumed by HD-pack hooks and diagnostics. */
++#if defined(__aarch64__)
++static inline unsigned ppu_hle_neon_sign_mask(uint8x8_t bytes)
++{
++    const uint8x8_t weights = {1, 2, 4, 8, 16, 32, 64, 128};
++    const int8x8_t signs = vshr_n_s8(vreinterpret_s8_u8(bytes), 7);
++    return vaddv_u8(vand_u8(vreinterpret_u8_s8(signs), weights));
++}
++
++static inline unsigned ppu_hle_sprite_mask(const uint8_t x[8],
++                                           const uint8_t lo[8],
++                                           const uint8_t hi[8], bool skipped)
++{
++    const uint8x8_t pixels = vorr_u8(vld1_u8(lo), vld1_u8(hi));
++    const uint8x8_t ready = skipped ? vdup_n_u8(255) : vceqz_u8(vld1_u8(x));
++    return ppu_hle_neon_sign_mask(vand_u8(pixels, ready));
++}
++
++static inline unsigned ppu_hle_sprite_shift(uint8_t x[8], uint8_t lo[8],
++                                            uint8_t hi[8], bool render, bool skipped)
++{
++    const uint8x8_t counters = vld1_u8(x);
++    const uint8x8_t ready = skipped ? vdup_n_u8(255) : vceqz_u8(counters);
++    if (!skipped) vst1_u8(x, vqsub_u8(counters, vdup_n_u8(1)));
++    if (!render) return 0;
++    const uint8x8_t low = vld1_u8(lo), high = vld1_u8(hi);
++    vst1_u8(lo, vbsl_u8(ready, vshl_n_u8(low, 1), low));
++    vst1_u8(hi, vbsl_u8(ready, vshl_n_u8(high, 1), high));
++    return ppu_hle_neon_sign_mask(ready);
++}
++#else
+ static inline unsigned ppu_hle_sprite_mask(const uint8_t x[8],
+                                            const uint8_t lo[8],
+                                            const uint8_t hi[8], bool skipped)
+@@ -101,5 +135,6 @@
+     _mm_storel_epi64((__m128i *)hi, vh);
+     return (unsigned)_mm_movemask_epi8(ready) & 255u;
+ }
++#endif
+ 
+ #endif
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -52,6 +52,9 @@
+ #include "cyc_disk_action.h"
+ #include "cyc_fds_bios.h"
+ #include "cyc_frame_pacing.h"
++#ifdef __ANDROID__
++#include "frame_performance.h"
++#endif
+ #include "cyc_host.h"
+ #include "cyc_diagnostics.h"
+ #include "cyc_host_extras.h"
+@@ -1262,6 +1265,9 @@
+ /* ARCADE_FPS_OVERLAY_V050 */
+ static double s_arcade_fps_nes = 0.0;
+ static double s_arcade_fps_pantalla = 0.0;
++#ifdef __ANDROID__
++static double s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms;
++#endif
+ 
+ /* ARCADE_FPS_HUD_MINIMO_V060 */
+ /* Fuente NES 3x5, sin recuadro ni fondo. */
+@@ -1341,6 +1347,15 @@
+         linea,
+         235, 235, 235
+     );
++#ifdef __ANDROID__
++    snprintf(linea, sizeof(linea), "CPU %.1f  DIB %.1f  SWAP %.1f",
++             s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms);
++    const int timing_x = (picture_w() - (int)strlen(linea) * 4) / 2;
++    if (timing_x >= 1 && picture_h() >= 16) {
++        arcade_fps_texto(timing_x + 1, y + 8, linea, 0, 0, 0);
++        arcade_fps_texto(timing_x, y + 7, linea, 235, 235, 235);
++    }
++#endif
+ }
+ #ifdef ARCADE_NATIVE_MENU
+ static void draw_picture_frame(void)
+@@ -1805,8 +1820,17 @@
+ #endif
+     bool was_open = false;
+     SDL_SetWindowTitle(s_win, title);
++#ifdef __ANDROID__
++    Uint64 cpu_ticks = 0, draw_ticks = 0, swap_ticks = 0;
++    unsigned cpu_samples = 0, present_samples = 0;
++    s_arcade_cpu_ms = s_arcade_draw_ms = s_arcade_swap_ms = 0.0;
++    arcade_frame_performance_start();
++#endif
+ 
+     while (s_running) {
++#ifdef __ANDROID__
++        const Uint64 frame_start = SDL_GetPerformanceCounter();
++#endif
+         s_arcade_present_part = 0;
+         s_arcade_present_parts = 1;
+         vpad_tick(s_frames_done);
+@@ -2045,21 +2069,44 @@
+ #endif
+         bool present = cyc_frame_present_due(tnow, next, frame_ticks, shown,
+                                              s_vsync_active, unpaced || open || inactive);
++#ifdef __ANDROID__
++        const bool measure_game = !open && !inactive && !starting_mode && !unpaced;
++        Uint64 work_done = tnow;
++        const bool arcade_omitir_30 = false;
++#else
+         /* Arcade v0.5: 30 FPS solo afecta la presentacion. */
+         const bool arcade_omitir_30 =
+             s_set.fps_target == 30 &&
+             !unpaced && !open && !inactive && !online &&
+             (s_frames_done % 2) != 0;
++#endif
+         if (present && (!starting_mode || open) && !arcade_omitir_30 && !(unpaced && s_vsync_active) &&
+             (!loading || tnow - shown >= frame_ticks)) {
+             show(loading, toast_title, toast_body);
+             if (s_present_out && s_present_every > 0 && loops % s_present_every == 0) present_shot(s_frames_done);
++#ifdef __ANDROID__
++            work_done = SDL_GetPerformanceCounter();
++#endif
+             SDL_RenderPresent(s_ren);
+             arcade_present_count++;
+             shown = SDL_GetPerformanceCounter();
++#ifdef __ANDROID__
++            if (measure_game) {
++                draw_ticks += work_done - tnow;
++                swap_ticks += shown - work_done;
++                ++present_samples;
++            }
++#endif
+             /* the one point a new width applies: after this present, before the next picture */
+             cyc_video_apply_pending();
+         }
++#ifdef __ANDROID__
++        if (measure_game) {
++            cpu_ticks += tnow - frame_start;
++            ++cpu_samples;
++            arcade_frame_performance_report(work_done - frame_start, freq);
++        }
++#endif
+         loops++;
+         tnow = SDL_GetPerformanceCounter();
+ #ifdef CYC_DEV_UI
+@@ -2145,6 +2192,18 @@
+ 
+             s_arcade_fps_nes = arcade_guest_count / segundos;
+             s_arcade_fps_pantalla = arcade_present_count / segundos;
++#ifdef __ANDROID__
++            const double ms_per_tick = 1000.0 / (double)freq;
++            s_arcade_cpu_ms = cpu_samples ? cpu_ticks * ms_per_tick / cpu_samples : 0.0;
++            s_arcade_draw_ms = present_samples ? draw_ticks * ms_per_tick / present_samples : 0.0;
++            s_arcade_swap_ms = present_samples ? swap_ticks * ms_per_tick / present_samples : 0.0;
++            if (s_set.show_fps && cpu_samples)
++                SDL_Log("Arcade FPS: NES %.1f, present %.1f, CPU %.2f ms, draw %.2f ms, swap %.2f ms",
++                        s_arcade_fps_nes, s_arcade_fps_pantalla, s_arcade_cpu_ms,
++                        s_arcade_draw_ms, s_arcade_swap_ms);
++            cpu_ticks = draw_ticks = swap_ticks = 0;
++            cpu_samples = present_samples = 0;
++#endif
+             arcade_guest_count = 0;
+             arcade_present_count = 0;
+             arcade_report_mark = arcade_now;
+@@ -2158,6 +2217,9 @@
+         }
+     }
+ 
++#ifdef __ANDROID__
++    arcade_frame_performance_stop();
++#endif
+     if (s_uncapped) {
+         const double seconds = (double)(SDL_GetPerformanceCounter() - measurement_start) / (double)freq;
+         const long completed = s_frames_done - measurement_first_frame;
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -224,13 +224,13 @@
+ 
+ static const char *const ARCADE_FPS_CHOICES[] = {
+ #ifdef __ANDROID__
+-    "30 FPS", "60 FPS"
++    "60 FPS"
+ #else
+     "30 FPS", "60 FPS", "120 FPS", "180 FPS"
+ #endif
+ };
+ #ifdef __ANDROID__
+-static const int ARCADE_FPS_VALUES[] = {30, 60};
++static const int ARCADE_FPS_VALUES[] = {60};
+ #else
+ static const int ARCADE_FPS_VALUES[] = {30, 60, 120, 180};
+ #endif
+@@ -635,7 +635,8 @@
+     }
+     if (is_key(it, RECOMP_RUNTIME_UI_KEY_WINDOW_SCALE)) return s_host.settings->fullscreen == 0;
+ #ifdef __ANDROID__
+-    if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN)) return 0;
++    if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN) ||
++        is_key(it, "cyc.arcade.target_fps")) return 0;
+ #endif
+     if (is_key(it, "cyc.arcade.vsync")) return s_host.settings->fps_target == 60;
+ #ifdef ARCADE_NATIVE_MENU
+@@ -753,7 +754,7 @@
+     add("cyc.arcade.show_fps", "Gráficos", "Mostrar FPS", "Muestra los FPS de NES y pantalla.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+     const size_t fps_count = sizeof(ARCADE_FPS_VALUES) / sizeof(ARCADE_FPS_VALUES[0]);
+     add("cyc.arcade.target_fps", "Gráficos", "Límite de FPS", "La NES mantiene su velocidad original.",
+-        RECOMP_RUNTIME_UI_CHOICE, 30, ARCADE_FPS_VALUES[fps_count - 1], 30,
++        RECOMP_RUNTIME_UI_CHOICE, ARCADE_FPS_VALUES[0], ARCADE_FPS_VALUES[fps_count - 1], 30,
+         ARCADE_FPS_CHOICES, fps_count, ARCADE_FPS_VALUES);
+     /* ARCADE_OPTIONS_V070 */
+     add("cyc.arcade.vsync", "Gráficos", "VSync", "Solo se aplica con el limite de 60 FPS.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -171,7 +171,7 @@
+                 if (!bad) {
+                     if (v == 30 || v == 60 || v == 120 || v == 180) {
+ #ifdef __ANDROID__
+-                        s->fps_target = v == 30 ? 30 : 60;
++                        s->fps_target = 60;
+ #else
+                         s->fps_target = v;
+ #endif
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -131,10 +131,10 @@
+         s->crt_intensity = io->arcade_crt_intensity;
+     s->music_enabled = io->arcade_music_enabled != 0;
+     s->music_volume = io->arcade_music_volume < 0 ? 0 : io->arcade_music_volume > 100 ? 100 : io->arcade_music_volume;
++#ifdef __ANDROID__
++    s->fps_target = 60;
++#else
+     const int target = io->arcade_target_fps;
+-#ifdef __ANDROID__
+-    s->fps_target = target == 30 ? 30 : 60;
+-#else
+     s->fps_target = (target == 30 || target == 60 || target == 120 || target == 180)
+         ? target : 60;
+ #endif

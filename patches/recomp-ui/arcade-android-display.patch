@@ -1,0 +1,139 @@
+diff --git a/src/recomp_launcher.h b/src/recomp_launcher.h
+--- a/src/recomp_launcher.h
++++ b/src/recomp_launcher.h
+@@ -1576,6 +1576,7 @@
+     /* ARCADE_OPTIONS_V070: presentation only; no frame interpolation. */
+     int  arcade_show_fps;
+     int  arcade_target_fps; // 30, 60, 120 or 180
++    int  arcade_display_aspect;  /* Nativa, 1:1, 4:3, 16:9 */
+     /* ARCADE_MUSIC_V080: optional project-owned PCM overlay. */
+     int  arcade_music_enabled;
+     int  arcade_music_volume;
+diff --git a/src/common/arcade_frame.h b/src/common/arcade_frame.h
+--- a/src/common/arcade_frame.h
++++ b/src/common/arcade_frame.h
+@@ -37,11 +37,24 @@
+     return result;
+ }
+ 
+-static inline ArcadeFrame arcade_frame_layout(int w, int h)
++static inline ArcadeRect arcade_fit_aspect_picture(ArcadeRect area, int ratio_w, int ratio_h,
++                                                  int source_h, int integer_scale)
++{
++    const ArcadeRect fitted = arcade_fit_picture(area, ratio_w, ratio_h, 0);
++    if (!integer_scale || source_h <= 0 || fitted.h < source_h) return fitted;
++
++    /* In a corrected aspect the horizontal pixel scale may be fractional. */
++    const int h = fitted.h / source_h * source_h;
++    const int w = (int)((int64_t)h * ratio_w / ratio_h);
++    const ArcadeRect result = {area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w > 0 ? w : 1, h};
++    return result;
++}
++
++static inline ArcadeFrame arcade_frame_layout_aspect(int w, int h, int ratio_w, int ratio_h)
+ {
+     const ArcadeRect drawable = {0, 0, w, h};
+     ArcadeFrame frame = {0};
+-    frame.outer = arcade_fit_picture(drawable, 256, 240, 0);
++    frame.outer = arcade_fit_picture(drawable, ratio_w, ratio_h, 0);
+     const int shorter = frame.outer.w < frame.outer.h ? frame.outer.w : frame.outer.h;
+     if (shorter > 2) {
+         frame.border = (int)(((int64_t)frame.outer.h + 45) / 90);
+@@ -53,6 +66,11 @@
+     frame.inner.w = frame.outer.w - 2 * frame.border;
+     frame.inner.h = frame.outer.h - 2 * frame.border;
+     return frame;
++}
++
++static inline ArcadeFrame arcade_frame_layout(int w, int h)
++{
++    return arcade_frame_layout_aspect(w, h, 256, 240);
+ }
+ 
+ static inline void arcade_frame_edges(ArcadeFrame frame, ArcadeRect edges[4])
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -36,6 +36,7 @@
+ #ifdef ARCADE_NATIVE_MENU
+ #include "arcade_grid.h"
+ #include "cyc_arcade_filter.h"
++#include "cyc_arcade_aspect.h"
+ #endif
+ #include "launcher_nav.h"
+ #if defined(LNG_SDL3)
+@@ -14530,11 +14531,19 @@
+ 
+ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleState& state) {
+     float y = arcade_first_row;
++    int aspect_rows = 0;
+     const auto option = [&](const char* label, const char* value, float at, bool enabled = true) {
+         return rows.value(label, value, at, true, enabled, 0, 620, 894);
+     };
+ #ifdef __ANDROID__
+     option("MODO DE PANTALLA:", "COMPLETA", y, false);
++#ifdef ARCADE_NATIVE_MENU
++    int& aspect = m->s.arcade_display_aspect;
++    if (!arcade_aspect_valid(aspect)) aspect = ARCADE_ASPECT_NATIVE;
++    const int shift = option("RELACIÓN DE ASPECTO:", arcade_aspect_names[aspect], y += rows.canvas.row);
++    aspect = (aspect + shift + ARCADE_ASPECT_COUNT) % ARCADE_ASPECT_COUNT;
++    ++aspect_rows;
++#endif
+ #else
+     if (option("MODO DE PANTALLA:", m->s.fullscreen ? "COMPLETA" : "VENTANA", y))
+         launcher_model_set_fullscreen(m, !m->s.fullscreen);
+@@ -14543,13 +14552,18 @@
+         launcher_model_toggle_integer_scale(m);
+     if (option("MOSTRAR FPS:", arcade_yes_no(m->s.arcade_show_fps), y += rows.canvas.row))
+         m->s.arcade_show_fps = !m->s.arcade_show_fps;
++#ifdef __ANDROID__
++    constexpr int rates[] = {30, 60};
++#else
+     constexpr int rates[] = {30, 60, 120, 180};
++#endif
++    constexpr int rate_count = sizeof(rates) / sizeof(rates[0]);
+     const int* rate = std::find(std::begin(rates), std::end(rates), m->s.arcade_target_fps);
+     const int index = rate == std::end(rates) ? 1 : int(rate - std::begin(rates));
+     char value[16];
+     std::snprintf(value, sizeof(value), "%d", rates[index]);
+     const int delta = option("LÍMITE DE FPS:", value, y += rows.canvas.row);
+-    if (delta) m->s.arcade_target_fps = rates[(index + delta + 4) % 4];
++    if (delta) m->s.arcade_target_fps = rates[(index + delta + rate_count) % rate_count];
+     if (option("VSYNC:", arcade_yes_no(m->s.vsync != RECOMP_LAUNCHER_VSYNC_OFF),
+                y += rows.canvas.row, m->s.arcade_target_fps == 60))
+         launcher_model_toggle_vsync(m);
+@@ -14576,11 +14590,11 @@
+         std::snprintf(label, sizeof(label), "%s:", arcade_filter_intensity_name(filter));
+         arcade_percent(value, *intensity);
+         *intensity = std::clamp(*intensity + 5 * option(label, value, y + rows.canvas.row), 0, 100);
+-        return 9;
+-    }
+-    return 8;
++        return 9 + aspect_rows;
++    }
++    return 8 + aspect_rows;
+ #else
+-    return 7;
++    return 7 + aspect_rows;
+ #endif
+ }
+ 
+@@ -15947,10 +15961,17 @@
+                 constexpr int width = 256, height = 240;
+                 const ArcadeDrawable drawable{*ImGui::GetMainViewport()};
+                 const ArcadeRect pixels = drawable.pixels();
++                const bool framed = m->s.arcade_frame_mode == 1;
++#if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
++                const ArcadeAspect aspect = arcade_display_aspect(m->s.arcade_display_aspect, width, height);
++                const ArcadeFrame layout = arcade_frame_layout_aspect(pixels.w, pixels.h, aspect.w, aspect.h);
++                const ArcadeRect picture = arcade_fit_aspect_picture(framed ? layout.inner : pixels,
++                    aspect.w, aspect.h, height, m->s.integer_scale);
++#else
+                 const ArcadeFrame layout = arcade_frame_layout(pixels.w, pixels.h);
+-                const bool framed = m->s.arcade_frame_mode == 1;
+                 const ArcadeRect picture = arcade_fit_picture(framed ? layout.inner : pixels,
+                     width, height, m->s.integer_scale);
++#endif
+                 int texture_width = width, texture_height = height;
+                 bool linear = false;
+ #ifdef ARCADE_NATIVE_MENU

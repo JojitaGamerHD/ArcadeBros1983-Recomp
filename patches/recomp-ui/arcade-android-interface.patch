@@ -1,0 +1,206 @@
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -37,6 +37,9 @@
+ #include "arcade_grid.h"
+ #include "cyc_arcade_filter.h"
+ #include "cyc_arcade_aspect.h"
++#ifdef __ANDROID__
++#include "android_display.h"
++#endif
+ #endif
+ #include "launcher_nav.h"
+ #if defined(LNG_SDL3)
+@@ -14209,10 +14212,6 @@
+     canvas.text("ARCADE BROS 1983 RECOMP", canvas.middle, top + height + gap, label_color, 0.5f, 22);
+ }
+ 
+-float arcade_canvas_scale(const ImGuiViewport* vp) {
+-    return ArcadeMenuCanvas::fit(vp->Size);
+-}
+-
+ ImU32 arcade_rgb(uint32_t rgb) {
+     return IM_COL32((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+ }
+@@ -14230,6 +14229,16 @@
+         return ImVec2(viewport.Pos.x + x / density.x, viewport.Pos.y + y / density.y);
+     }
+ };
++
++ArcadeFrame arcade_launcher_frame(ArcadeRect pixels, const LauncherModel* model) {
++#if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
++    const ArcadeAspect aspect = arcade_display_aspect(model->s.arcade_display_aspect, 256, 240);
++    return arcade_frame_layout_aspect(pixels.w, pixels.h, aspect.w, aspect.h);
++#else
++    (void)model;
++    return arcade_frame_layout(pixels.w, pixels.h);
++#endif
++}
+ 
+ void draw_arcade_frame(ImDrawList* draw, const ArcadeDrawable& drawable, ArcadeFrame frame, uint32_t rgb) {
+     if (!frame.border) return;
+@@ -14281,12 +14290,6 @@
+ }
+ #endif
+ 
+-ArcadeTitleCanvas arcade_title_canvas() {
+-    const ImGuiViewport* vp = ImGui::GetMainViewport();
+-    return ArcadeTitleCanvas::inside(vp->Pos, vp->Size, ImGui::GetWindowDrawList(),
+-        g_arcade_title_font ? g_arcade_title_font : ImGui::GetFont());
+-}
+-
+ constexpr float arcade_first_row = 472;
+ 
+ int draw_arcade_menu_rows(const ArcadeTitleCanvas& canvas, const char* const* rows,
+@@ -14347,14 +14350,18 @@
+            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+ }
+ 
+-void draw_arcade_title_screen(LauncherModel* m, ArcadeTitleState& state) {
+-    const ArcadeTitleCanvas canvas = arcade_title_canvas();
++void draw_arcade_title_screen(LauncherModel* m, ArcadeTitleState& state, const ArcadeTitleCanvas& canvas) {
+     if (canvas.scale <= 0.0f) return;
+     draw_arcade_game_title(canvas);
+ 
+     static const char* const main[] = {
+-        "1 JUGADOR", "2 JUGADORES", "OPCIONES", "CARGAR ROM", "SALIR", "CRÉDITOS"
++        "1 JUGADOR", "2 JUGADORES", "OPCIONES", "CARGAR ROM",
++#ifndef __ANDROID__
++        "SALIR",
++#endif
++        "CRÉDITOS"
+     };
++    constexpr int credits_row = IM_ARRAYSIZE(main) - 1;
+     static const char* const modes[] = {"MODO ESTÁNDAR", "MODO ARCADE", "VOLVER AL MENÚ"};
+     static const char* const credits[] = {"VOLVER AL MENÚ"};
+     const char* const* rows = state.page == 0 ? main : state.page == 3 ? credits : modes;
+@@ -14376,7 +14383,7 @@
+     if (state.page != 0) {
+         if (activated == count - 1) {
+             const int previous = state.page;
+-            state = {0, previous == 3 ? 5 : previous - 1, true};
++            state = {0, previous == 3 ? credits_row : previous - 1, true};
+         } else {
+             const int mode = (state.page - 1) * 2 + activated;
+             const int result = m->arcade_menu_action(mode);
+@@ -14422,13 +14429,14 @@
+             }
+             break;
+         }
++#ifndef __ANDROID__
+         case 4: m->action = LNG_ACTION_QUIT; break;
+-        case 5: state = {3, 0, true}; break;
+-    }
+-}
+-
+-void draw_arcade_options_categories(LauncherModel* m, ArcadeTitleState& state) {
+-    const ArcadeTitleCanvas canvas = arcade_title_canvas();
++#endif
++        case credits_row: state = {3, 0, true}; break;
++    }
++}
++
++void draw_arcade_options_categories(LauncherModel* m, ArcadeTitleState& state, const ArcadeTitleCanvas& canvas) {
+     if (canvas.scale <= 0.0f) return;
+     draw_arcade_game_title(canvas);
+ 
+@@ -14553,18 +14561,24 @@
+     if (option("MOSTRAR FPS:", arcade_yes_no(m->s.arcade_show_fps), y += rows.canvas.row))
+         m->s.arcade_show_fps = !m->s.arcade_show_fps;
+ #ifdef __ANDROID__
+-    char value[16];
+-    option("LÍMITE DE FPS:", "60", y += rows.canvas.row, false);
++    constexpr int rates[] = {60, 120};
++    constexpr int default_rate_index = 0;
+ #else
+     constexpr int rates[] = {30, 60, 120, 180};
++    constexpr int default_rate_index = 1;
++#endif
+     constexpr int rate_count = sizeof(rates) / sizeof(rates[0]);
+     const int* rate = std::find(std::begin(rates), std::end(rates), m->s.arcade_target_fps);
+-    const int index = rate == std::end(rates) ? 1 : int(rate - std::begin(rates));
++    const int index = rate == std::end(rates) ? default_rate_index : int(rate - std::begin(rates));
+     char value[16];
+     std::snprintf(value, sizeof(value), "%d", rates[index]);
+     const int delta = option("LÍMITE DE FPS:", value, y += rows.canvas.row);
+-    if (delta) m->s.arcade_target_fps = rates[(index + delta + rate_count) % rate_count];
++    if (delta) {
++        m->s.arcade_target_fps = rates[(index + delta + rate_count) % rate_count];
++#if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
++        arcade_android_display_rate(m->s.arcade_target_fps);
+ #endif
++    }
+     if (option("VSYNC:", arcade_yes_no(m->s.vsync != RECOMP_LAUNCHER_VSYNC_OFF),
+                y += rows.canvas.row, m->s.arcade_target_fps == 60))
+         launcher_model_toggle_vsync(m);
+@@ -14792,8 +14806,7 @@
+         launcher_model_reset_assist_bindings(m);
+ }
+ 
+-void draw_arcade_options_detail(LauncherModel* m, ArcadeTitleState& state) {
+-    const ArcadeTitleCanvas canvas = arcade_title_canvas();
++void draw_arcade_options_detail(LauncherModel* m, ArcadeTitleState& state, const ArcadeTitleCanvas& canvas) {
+     if (canvas.scale <= 0.0f) return;
+     const auto page = state.options;
+     const bool editing = arcade_options_editing(m);
+@@ -14858,7 +14871,18 @@
+     ImGuiViewport* vp = ImGui::GetMainViewport();
+     const bool title_screen = m->view == LNG_VIEW_DASHBOARD;
+     const bool categories = m->view == LNG_VIEW_SETTINGS && title.options == ArcadeOptionsPage::Categories;
+-    const float scale = arcade_canvas_scale(vp);
++    const ArcadeDrawable drawable{*vp};
++    const ArcadeFrame frame = arcade_launcher_frame(drawable.pixels(), m);
++    const bool framed = m->s.arcade_frame_mode == 1;
++#if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
++    const ArcadeRect area = framed ? frame.inner : frame.outer;
++    const ImVec2 origin = drawable.point(area.x, area.y);
++    const ImVec2 size(area.w / drawable.density.x, area.h / drawable.density.y);
++#else
++    const ImVec2 origin = vp->Pos;
++    const ImVec2 size = vp->Size;
++#endif
++    const float scale = ArcadeTitleCanvas::fit(size);
+     ImGui::SetNextWindowPos(vp->Pos);
+     ImGui::SetNextWindowSize(vp->Size);
+     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+@@ -14878,18 +14902,16 @@
+         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+     ImGui::PopStyleVar();
+-    if (title_screen) draw_arcade_title_screen(m, title);
+-    else if (categories) draw_arcade_options_categories(m, title);
+-    else draw_arcade_options_detail(m, title);
++    const auto canvas = ArcadeTitleCanvas::inside(origin, size, ImGui::GetWindowDrawList(),
++        g_arcade_title_font ? g_arcade_title_font : ImGui::GetFont());
++    if (title_screen) draw_arcade_title_screen(m, title, canvas);
++    else if (categories) draw_arcade_options_categories(m, title, canvas);
++    else draw_arcade_options_detail(m, title, canvas);
+     ImGui::End();
+     ImGui::PopStyleColor(7);
+     ImGui::PopStyleVar(4);
+-    if (m->s.arcade_frame_mode == 1 && scale > 0.0f) {
+-        const ArcadeDrawable drawable{*vp};
+-        const ArcadeRect pixels = drawable.pixels();
+-        draw_arcade_frame(ImGui::GetForegroundDrawList(), drawable,
+-                          arcade_frame_layout(pixels.w, pixels.h), m->s.arcade_frame_rgb);
+-    }
++    if (framed && scale > 0.0f)
++        draw_arcade_frame(ImGui::GetForegroundDrawList(), drawable, frame, m->s.arcade_frame_rgb);
+ }
+ 
+ void draw_ui(LauncherModel* m, const LauncherTheme& th, int logical_w, int logical_h,
+@@ -15963,13 +15985,12 @@
+                 const ArcadeDrawable drawable{*ImGui::GetMainViewport()};
+                 const ArcadeRect pixels = drawable.pixels();
+                 const bool framed = m->s.arcade_frame_mode == 1;
++                const ArcadeFrame layout = arcade_launcher_frame(pixels, m);
+ #if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
+                 const ArcadeAspect aspect = arcade_display_aspect(m->s.arcade_display_aspect, width, height);
+-                const ArcadeFrame layout = arcade_frame_layout_aspect(pixels.w, pixels.h, aspect.w, aspect.h);
+                 const ArcadeRect picture = arcade_fit_aspect_picture(framed ? layout.inner : pixels,
+                     aspect.w, aspect.h, height, m->s.integer_scale);
+ #else
+-                const ArcadeFrame layout = arcade_frame_layout(pixels.w, pixels.h);
+                 const ArcadeRect picture = arcade_fit_picture(framed ? layout.inner : pixels,
+                     width, height, m->s.integer_scale);
+ #endif

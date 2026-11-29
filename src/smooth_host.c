@@ -19,6 +19,7 @@ static ArcadeSmoothFrame from, to;
 static ArcadeVideoStats stats;
 static unsigned part, parts = 1, current_scale = 1;
 static uint32_t colored_native[256*240];
+static bool interpolation;
 
 static unsigned observe_sprite_owner(unsigned slot, const uint8_t entry[4], void *ctx) {
     (void)ctx;
@@ -118,13 +119,27 @@ void arcade_video_init(void) {
     memset(&to, 0, sizeof(to));
     memset(&stats, 0, sizeof(stats));
     part = 0; parts = current_scale = 1;
-    cyc_render_capture_background(true);
+#ifdef __ANDROID__
+    interpolation = false;
+#else
+    interpolation = true;
+#endif
+    cyc_render_capture_background(interpolation);
     cyc_render_set_sprite_owners(observe_sprite_owner,NULL);
+}
+
+void arcade_video_set_interpolation(bool enabled) {
+    if (interpolation == enabled) return;
+    interpolation = enabled;
+    previous.valid = 0;
+    from.eligible = to.eligible = 0;
+    cyc_render_capture_background(enabled);
 }
 
 void arcade_video_frame(void) {
     ++stats.frames;
     capture_player_preview(0); capture_player_preview(1);
+    if (!interpolation) return;
     from.eligible = to.eligible = 0;
     from.color_enabled = to.color_enabled = 0;
     prepare_sprites(&prepared);

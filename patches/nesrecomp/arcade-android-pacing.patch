@@ -1,0 +1,145 @@
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -356,7 +356,13 @@
+     s_ren = create_game_renderer();
+     if (!s_ren) return false;
+ #if SDL_VERSION_ATLEAST(2, 0, 18)
+-    if (s_set.vsync && SDL_RenderSetVSync(s_ren, 1) == 0) {
++#ifdef __ANDROID__
++    /* Probe both directions even when the user starts with VSync off. */
++    const bool probe_vsync = true;
++#else
++    const bool probe_vsync = s_set.vsync;
++#endif
++    if (probe_vsync && SDL_RenderSetVSync(s_ren, 1) == 0) {
+         /* Verify both directions before creating textures or the runtime UI.
+          * A backend that cannot disable blocking must not cap fast-forward. */
+         if (SDL_RenderSetVSync(s_ren, 0) == 0) {
+@@ -1272,7 +1278,7 @@
+ static double s_arcade_fps_nes = 0.0;
+ static double s_arcade_fps_pantalla = 0.0;
+ #ifdef __ANDROID__
+-static double s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms;
++static double s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms, s_arcade_peak_ms;
+ #endif
+ 
+ /* ARCADE_FPS_HUD_MINIMO_V060 */
+@@ -1354,8 +1360,8 @@
+         235, 235, 235
+     );
+ #ifdef __ANDROID__
+-    snprintf(linea, sizeof(linea), "CPU %.1f  DIB %.1f  SWAP %.1f",
+-             s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms);
++    snprintf(linea, sizeof(linea), "CPU %.1f DIB %.1f SWAP %.1f PICO %.1f",
++             s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms, s_arcade_peak_ms);
+     const int timing_x = (picture_w() - (int)strlen(linea) * 4) / 2;
+     if (timing_x >= 1 && picture_h() >= 16) {
+         arcade_fps_texto(timing_x + 1, y + 8, linea, 0, 0, 0);
+@@ -1827,9 +1833,9 @@
+     bool was_open = false;
+     SDL_SetWindowTitle(s_win, title);
+ #ifdef __ANDROID__
+-    Uint64 cpu_ticks = 0, draw_ticks = 0, swap_ticks = 0;
++    Uint64 cpu_ticks = 0, draw_ticks = 0, swap_ticks = 0, peak_ticks = 0;
+     unsigned cpu_samples = 0, present_samples = 0;
+-    s_arcade_cpu_ms = s_arcade_draw_ms = s_arcade_swap_ms = 0.0;
++    s_arcade_cpu_ms = s_arcade_draw_ms = s_arcade_swap_ms = s_arcade_peak_ms = 0.0;
+     arcade_frame_performance_start();
+ #endif
+ 
+@@ -2123,6 +2129,9 @@
+ #endif
+         loops++;
+         tnow = SDL_GetPerformanceCounter();
++#ifdef __ANDROID__
++        Uint64 frame_work = tnow - frame_start;
++#endif
+ #ifdef CYC_DEV_UI
+         if (tnow - fps_mark >= freq) {
+             double secs = (double)(tnow - fps_mark) / (double)freq;
+@@ -2171,12 +2180,16 @@
+                     break;
+ #endif
+                 if (objetivo > actual) {
++#ifdef __ANDROID__
++                    arcade_frame_wait_until(objetivo, freq);
++#else
+                     Uint64 diferencia = objetivo - actual;
+                     Uint32 ms = (Uint32)(diferencia * 1000 / freq);
+ 
+                     if (ms > 1) SDL_Delay(ms - 1);
+ 
+                     while (SDL_GetPerformanceCounter() < objetivo) {}
++#endif
+                 }
+ 
+                 actual = SDL_GetPerformanceCounter();
+@@ -2202,6 +2215,7 @@
+ #ifdef __ANDROID__
+                 if (measure_game) {
+                     extra_work += extra_drawn - actual;
++                    frame_work += shown - actual;
+                     draw_ticks += extra_drawn - actual;
+                     swap_ticks += shown - extra_drawn;
+                     ++present_samples;
+@@ -2214,8 +2228,10 @@
+         s_arcade_present_part = 0;
+         s_arcade_present_parts = 1;
+ #ifdef __ANDROID__
+-        if (measure_game)
++        if (measure_game) {
++            if (frame_work > peak_ticks) peak_ticks = frame_work;
+             arcade_frame_performance_report(work_done - frame_start + extra_work, freq);
++        }
+ #endif
+         /* Diagnostico: simulacion frente a presentaciones. */
+         Uint64 arcade_now = SDL_GetPerformanceCounter();
+@@ -2223,10 +2239,12 @@
+             double segundos =
+                 (double)(arcade_now - arcade_report_mark) / (double)freq;
+ 
++#ifndef __ANDROID__
+             fprintf(stderr,
+                 "[arcade fps] NES=%.1f FPS | pantalla=%.1f FPS\n",
+                 arcade_guest_count / segundos,
+                 arcade_present_count / segundos);
++#endif
+ 
+             s_arcade_fps_nes = arcade_guest_count / segundos;
+             s_arcade_fps_pantalla = arcade_present_count / segundos;
+@@ -2237,21 +2255,31 @@
+             s_arcade_cpu_ms = cpu_samples ? cpu_ticks * ms_per_tick / cpu_samples : 0.0;
+             s_arcade_draw_ms = present_samples ? draw_ticks * ms_per_tick / present_samples : 0.0;
+             s_arcade_swap_ms = present_samples ? swap_ticks * ms_per_tick / present_samples : 0.0;
++            s_arcade_peak_ms = peak_ticks * ms_per_tick;
+             if (s_set.show_fps && cpu_samples)
+-                SDL_Log("Arcade FPS: NES %.1f, present %.1f, CPU %.2f ms, draw %.2f ms, swap %.2f ms",
++                SDL_Log("Arcade FPS: NES %.1f, present %.1f, CPU %.2f ms, draw %.2f ms, swap %.2f ms, peak %.2f ms",
+                         s_arcade_fps_nes, s_arcade_fps_pantalla, s_arcade_cpu_ms,
+-                        s_arcade_draw_ms, s_arcade_swap_ms);
+-            cpu_ticks = draw_ticks = swap_ticks = 0;
++                        s_arcade_draw_ms, s_arcade_swap_ms, s_arcade_peak_ms);
++            cpu_ticks = draw_ticks = swap_ticks = peak_ticks = 0;
+             cpu_samples = present_samples = 0;
+ #endif
+             arcade_guest_count = 0;
+             arcade_present_count = 0;
+             arcade_report_mark = arcade_now;
+         }
++#ifdef __ANDROID__
++        /* ADPF, display queries and logs just ran. Base the wait on the
++         * current clock, including their work in this frame's deadline. */
++        tnow = SDL_GetPerformanceCounter();
++#endif
+         if (next > tnow) {
++#ifdef __ANDROID__
++            arcade_frame_wait_until(next, freq);
++#else
+             Uint32 ms = (Uint32)((next - tnow) * 1000 / freq);
+             if (ms > 1) SDL_Delay(ms - 1);
+             while (SDL_GetPerformanceCounter() < next) {}
++#endif
+         } else if (tnow - next > freq / 4) {
+             next = tnow; /* fell behind: don't try to catch up */
+         }

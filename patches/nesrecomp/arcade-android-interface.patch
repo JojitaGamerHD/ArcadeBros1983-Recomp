@@ -1,0 +1,267 @@
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -171,7 +171,7 @@
+                 if (!bad) {
+                     if (v == 30 || v == 60 || v == 120 || v == 180) {
+ #ifdef __ANDROID__
+-                        s->fps_target = 60;
++                        s->fps_target = v == 120 ? 120 : 60;
+ #else
+                         s->fps_target = v;
+ #endif
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -45,7 +45,9 @@
+ static char s_shortcut_label[CYC_SC_COUNT][96];
+ static char s_axis_key[MAX_AXES][24];
+ static char s_shortcut_key[CYC_SC_COUNT][24];
++#ifndef __ANDROID__
+ static uint64_t s_quit_armed;
++#endif
+ 
+ /* ---- Mods: every feature of the mod runtime's catalog (cyc_session.h), with
+  * its options, edited live. A change goes to the runtime (the same calls the
+@@ -224,13 +226,13 @@
+ 
+ static const char *const ARCADE_FPS_CHOICES[] = {
+ #ifdef __ANDROID__
+-    "60 FPS"
++    "60 FPS", "120 FPS"
+ #else
+     "30 FPS", "60 FPS", "120 FPS", "180 FPS"
+ #endif
+ };
+ #ifdef __ANDROID__
+-static const int ARCADE_FPS_VALUES[] = {60};
++static const int ARCADE_FPS_VALUES[] = {60, 120};
+ #else
+ static const int ARCADE_FPS_VALUES[] = {30, 60, 120, 180};
+ #endif
+@@ -595,6 +597,7 @@
+     s_host.quit();
+     return 1;
+ }
++#ifndef __ANDROID__
+     if (is_key(it, "cyc.quit")) {
+         uint64_t now = s_host.now_ms();
+         if (s_quit_armed && now - s_quit_armed < 3000) { s_host.quit(); return 1; }
+@@ -606,6 +609,7 @@
+             "Pulsa de nuevo para cerrar el juego");
+         return 0;
+     }
++#endif
+     if (game_row(it) && x && x->menu_callbacks && x->menu_callbacks->run_action) {
+         int ok = x->menu_callbacks->run_action(x->menu_callbacks->context, it);
+         if (!strncmp(it->key, "arcade.color.", 13)) {
+@@ -635,8 +639,7 @@
+     }
+     if (is_key(it, RECOMP_RUNTIME_UI_KEY_WINDOW_SCALE)) return s_host.settings->fullscreen == 0;
+ #ifdef __ANDROID__
+-    if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN) ||
+-        is_key(it, "cyc.arcade.target_fps")) return 0;
++    if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN)) return 0;
+ #endif
+     if (is_key(it, "cyc.arcade.vsync")) return s_host.settings->fps_target == 60;
+ #ifdef ARCADE_NATIVE_MENU
+@@ -701,7 +704,9 @@
+ static void visibility(void *ctx, int open)
+ {
+     (void)ctx;
++#ifndef __ANDROID__
+     s_quit_armed = 0;
++#endif
+     if (open) refresh();
+ }
+ 
+@@ -754,7 +759,8 @@
+     add("cyc.arcade.show_fps", "Gráficos", "Mostrar FPS", "Muestra los FPS de NES y pantalla.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+     const size_t fps_count = sizeof(ARCADE_FPS_VALUES) / sizeof(ARCADE_FPS_VALUES[0]);
+     add("cyc.arcade.target_fps", "Gráficos", "Límite de FPS", "La NES mantiene su velocidad original.",
+-        RECOMP_RUNTIME_UI_CHOICE, ARCADE_FPS_VALUES[0], ARCADE_FPS_VALUES[fps_count - 1], 30,
++        RECOMP_RUNTIME_UI_CHOICE, ARCADE_FPS_VALUES[0], ARCADE_FPS_VALUES[fps_count - 1],
++        ARCADE_FPS_VALUES[1] - ARCADE_FPS_VALUES[0],
+         ARCADE_FPS_CHOICES, fps_count, ARCADE_FPS_VALUES);
+     /* ARCADE_OPTIONS_V070 */
+     add("cyc.arcade.vsync", "Gráficos", "VSync", "Solo se aplica con el limite de 60 FPS.", RECOMP_RUNTIME_UI_BOOL, 0, 1, 1, NULL, 0, NULL);
+@@ -779,8 +785,10 @@
+     "Termina la partida y regresa al menu principal.",
+     RECOMP_RUNTIME_UI_ACTION,
+     0, 0, 0, NULL, 0, NULL);
++#ifndef __ANDROID__
+     add("cyc.quit", system_section, "Cerrar juego", "Cierra el juego.", RECOMP_RUNTIME_UI_ACTION,
+         0, 0, 0, NULL, 0, NULL);
++#endif
+     refresh();
+ 
+     RecompRuntimeUiStandardConfig std;
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -132,7 +132,7 @@
+     s->music_enabled = io->arcade_music_enabled != 0;
+     s->music_volume = io->arcade_music_volume < 0 ? 0 : io->arcade_music_volume > 100 ? 100 : io->arcade_music_volume;
+ #ifdef __ANDROID__
+-    s->fps_target = 60;
++    s->fps_target = io->arcade_target_fps == 120 ? 120 : 60;
+ #else
+     const int target = io->arcade_target_fps;
+     s->fps_target = (target == 30 || target == 60 || target == 120 || target == 180)
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -53,6 +53,7 @@
+ #include "cyc_fds_bios.h"
+ #include "cyc_frame_pacing.h"
+ #ifdef __ANDROID__
++#include "android_display.h"
+ #include "frame_performance.h"
+ #endif
+ #include "cyc_host.h"
+@@ -308,6 +309,9 @@
+  * fast-forward / measurement must be able to turn blocking presents off.
+  * Older SDL builds and drivers without that control retain unsynced output. */
+ static bool s_vsync_supported, s_vsync_active;
++#ifdef __ANDROID__
++static int s_android_refresh_rate = 60;
++#endif
+ 
+ static bool renderer_vsync(bool enabled)
+ {
+@@ -536,7 +540,9 @@
+ static void apply_settings(void)
+ {
+     if (!s_win) return;
+-#ifndef __ANDROID__
++#ifdef __ANDROID__
++    s_android_refresh_rate = arcade_android_display_rate(s_set.fps_target);
++#else
+     Uint32 fs = s_set.fullscreen == 1 ? SDL_WINDOW_FULLSCREEN_DESKTOP : s_set.fullscreen == 2 ? SDL_WINDOW_FULLSCREEN : 0;
+     if ((SDL_GetWindowFlags(s_win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != fs)
+         SDL_SetWindowFullscreen(s_win, fs);
+@@ -2057,13 +2063,20 @@
+          * presents rather than slowing guest execution. */
+         Uint64 tnow = SDL_GetPerformanceCounter();
+         bool unpaced = fast || s_uncapped;
++#ifdef __ANDROID__
++        const bool high_refresh = s_set.fps_target == 120 && s_android_refresh_rate >= 119;
++        renderer_vsync(s_set.vsync && !unpaced && !high_refresh);
++#else
+         renderer_vsync(s_set.vsync && !unpaced && s_set.fps_target == 60);
++#endif
+         /* The game's optional compositor receives a rational subframe time;
+          * all UI, unpaced and online pictures keep the native path. */
+         s_arcade_present_part = 0;
+-#ifndef __ANDROID__
+         s_arcade_present_parts =
+             !unpaced && !open && !inactive && !loading && !online && !s_vsync_active &&
++#ifdef __ANDROID__
++            high_refresh ? 2 : 1;
++#else
+             (s_set.fps_target == 120 || s_set.fps_target == 180)
+             ? (unsigned)(s_set.fps_target / 60) : 1;
+ #endif
+@@ -2072,6 +2085,7 @@
+ #ifdef __ANDROID__
+         const bool measure_game = !open && !inactive && !starting_mode && !unpaced;
+         Uint64 work_done = tnow;
++        Uint64 first_present_cost = 0, extra_work = 0;
+         const bool arcade_omitir_30 = false;
+ #else
+         /* Arcade v0.5: 30 FPS solo afecta la presentacion. */
+@@ -2091,6 +2105,7 @@
+             arcade_present_count++;
+             shown = SDL_GetPerformanceCounter();
+ #ifdef __ANDROID__
++            first_present_cost = shown - tnow;
+             if (measure_game) {
+                 draw_ticks += work_done - tnow;
+                 swap_ticks += shown - work_done;
+@@ -2104,7 +2119,6 @@
+         if (measure_game) {
+             cpu_ticks += tnow - frame_start;
+             ++cpu_samples;
+-            arcade_frame_performance_report(work_done - frame_start, freq);
+         }
+ #endif
+         loops++;
+@@ -2151,6 +2165,11 @@
+ 
+                 Uint64 actual = SDL_GetPerformanceCounter();
+ 
++#ifdef __ANDROID__
++                const Uint64 margin = freq / 1000;
++                if (!cyc_extra_present_fits(actual, objetivo, next, first_present_cost, margin))
++                    break;
++#endif
+                 if (objetivo > actual) {
+                     Uint64 diferencia = objetivo - actual;
+                     Uint32 ms = (Uint32)(diferencia * 1000 / freq);
+@@ -2164,21 +2183,40 @@
+ 
+                 /* Evitar una presentacion demasiado cerca del
+                    siguiente frame NES. */
++#ifdef __ANDROID__
++                if (!cyc_extra_present_fits(actual, objetivo, next, first_present_cost, margin))
++#else
+                 if (actual + freq / 1000 >= next)
++#endif
+                     break;
+ 
+                 s_arcade_present_part = (unsigned)fraccion;
+                 show(false, toast_title, toast_body);
++#ifdef __ANDROID__
++                const Uint64 extra_drawn = SDL_GetPerformanceCounter();
++#endif
+                 SDL_RenderPresent(s_ren);
+ 
+                 shown = SDL_GetPerformanceCounter();
+                 arcade_present_count++;
++#ifdef __ANDROID__
++                if (measure_game) {
++                    extra_work += extra_drawn - actual;
++                    draw_ticks += extra_drawn - actual;
++                    swap_ticks += shown - extra_drawn;
++                    ++present_samples;
++                }
++#endif
+             }
+ 
+             tnow = SDL_GetPerformanceCounter();
+         }
+         s_arcade_present_part = 0;
+         s_arcade_present_parts = 1;
++#ifdef __ANDROID__
++        if (measure_game)
++            arcade_frame_performance_report(work_done - frame_start + extra_work, freq);
++#endif
+         /* Diagnostico: simulacion frente a presentaciones. */
+         Uint64 arcade_now = SDL_GetPerformanceCounter();
+         if (arcade_now - arcade_report_mark >= freq) {
+@@ -2193,6 +2231,8 @@
+             s_arcade_fps_nes = arcade_guest_count / segundos;
+             s_arcade_fps_pantalla = arcade_present_count / segundos;
+ #ifdef __ANDROID__
++            if (s_set.fps_target == 120)
++                s_android_refresh_rate = arcade_android_display_rate(0);
+             const double ms_per_tick = 1000.0 / (double)freq;
+             s_arcade_cpu_ms = cpu_samples ? cpu_ticks * ms_per_tick / cpu_samples : 0.0;
+             s_arcade_draw_ms = present_samples ? draw_ticks * ms_per_tick / present_samples : 0.0;
+diff --git a/runner/cyc/cyc_frame_pacing.h b/runner/cyc/cyc_frame_pacing.h
+--- a/runner/cyc/cyc_frame_pacing.h
++++ b/runner/cyc/cyc_frame_pacing.h
+@@ -13,3 +13,13 @@
+     return unpaced || !synced || now < next || now - next < period ||
+            now - shown >= 6 * period;
+ }
++
++/* Spend the remaining guest time on an extra picture only if its midpoint
++ * and estimated rendering cost still fit before the next NES step. */
++static inline bool cyc_extra_present_fits(uint64_t now, uint64_t midpoint,
++                                          uint64_t next, uint64_t cost, uint64_t margin)
++{
++    if (now > midpoint && now - midpoint > margin) return false;
++    const uint64_t start = now > midpoint ? now : midpoint;
++    return next > start && next - start > margin && cost < next - start - margin;
++}

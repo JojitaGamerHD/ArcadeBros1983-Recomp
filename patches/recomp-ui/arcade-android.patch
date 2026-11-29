@@ -1,0 +1,55 @@
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -5519,7 +5519,7 @@
+     ImGui::TextUnformatted(m->has_assist_tools ? ui_text("ASSIST SHORTCUTS") : ui_text("HOST SHORTCUTS"));
+     ImGui::PopStyleColor();
+     ImGui::SameLine();
+-    ImGui::TextColored(col(th.text_muted),
++    ImGui::TextColored(col(th.text_muted), "%s",
+                        m->has_assist_tools
+                            ? "(global; requires Assist Tools)"
+                            : ui_text("(keyboard and controller)"));
+@@ -14403,6 +14403,12 @@
+             if (result > 0) {
+                 m->arcade_rom_ready = true;
+                 m->arcade_menu_notice = "ROM local preparada.";
++#ifdef __ANDROID__
++            } else if (result == -4) {
++                m->arcade_menu_notice = nullptr;
++            } else {
++                m->arcade_menu_notice = "No se pudo abrir el selector de ROM.";
++#else
+             } else if (result == 0) {
+                 m->arcade_menu_notice = "Pon tu ROM en /rom/game.nes";
+             } else if (result == -2) {
+@@ -14411,6 +14417,7 @@
+                 m->arcade_menu_notice = "Preparación cancelada.";
+             } else {
+                 m->arcade_menu_notice = "No se pudo preparar /rom/game.nes.";
++#endif
+             }
+             break;
+         }
+@@ -14526,8 +14533,12 @@
+     const auto option = [&](const char* label, const char* value, float at, bool enabled = true) {
+         return rows.value(label, value, at, true, enabled, 0, 620, 894);
+     };
++#ifdef __ANDROID__
++    option("MODO DE PANTALLA:", "COMPLETA", y, false);
++#else
+     if (option("MODO DE PANTALLA:", m->s.fullscreen ? "COMPLETA" : "VENTANA", y))
+         launcher_model_set_fullscreen(m, !m->s.fullscreen);
++#endif
+     if (option("ESCALADO ENTERO:", arcade_yes_no(m->s.integer_scale), y += rows.canvas.row))
+         launcher_model_toggle_integer_scale(m);
+     if (option("MOSTRAR FPS:", arcade_yes_no(m->s.arcade_show_fps), y += rows.canvas.row))
+@@ -15805,7 +15816,7 @@
+             LNG_ImplSDL_ProcessEvent(&ev);
+         } while (SDL_PollEvent(&ev));
+ 
+-#if !defined(LNG_SDL3)
++#if !defined(LNG_SDL3) && !defined(__ANDROID__)
+         if (m->arcade_menu_action && !p->should_quit) {
+             const bool fullscreen = (SDL_GetWindowFlags(p->window) & SDL_WINDOW_FULLSCREEN) != 0;
+             const bool requested = m->s.fullscreen != 0;

@@ -42,6 +42,64 @@ foreach ($case in @(
     $grid = Join-Path $patchRoot 'arcade-v1.0.3-grid.patch'
     $diseno = Join-Path $patchRoot 'arcade-diseno-menus.patch'
     $filtros = Join-Path $patchRoot 'arcade-v1.0.5-filtros.patch'
+    $android = Join-Path $patchRoot 'arcade-android.patch'
+    $pantalla = Join-Path $patchRoot 'arcade-android-display.patch'
+    $rendimiento = Join-Path $patchRoot 'arcade-android-performance.patch'
+    $interfaz = Join-Path $patchRoot 'arcade-android-interface.patch'
+    $capas = @{ android = $android; pantallaAndroid = $pantalla; rendimientoAndroid = $rendimiento; interfazAndroid = $interfaz }
+    if ($case[0] -eq 'engine') {
+        $cadencia = Join-Path $patchRoot 'arcade-android-pacing.patch'
+        $capas.cadenciaAndroid = $cadencia
+        $videoNativo = Join-Path $patchRoot 'arcade-android-native60.patch'
+        $capas.videoNativoAndroid = $videoNativo
+    }
+    if ($case[0] -eq 'engine') {
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+        git -C $fixture apply --reverse $videoNativo
+        Verificar-Comando 'Fallo la aplicacion o la idempotencia del video nativo Android.'
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+        git -C $fixture apply --reverse $videoNativo
+        Verificar-Comando 'No se pudo actualizar desde la quinta version Android.'
+        $capas.Remove('videoNativoAndroid')
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+        git -C $fixture apply --reverse $cadencia
+        Verificar-Comando 'Fallo la aplicacion o la idempotencia de la cadencia Android.'
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+        git -C $fixture apply --reverse $cadencia
+        Verificar-Comando 'No se pudo actualizar desde la cuarta version Android.'
+        $capas.Remove('cadenciaAndroid')
+    }
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+    git -C $fixture apply --reverse $interfaz
+    Verificar-Comando 'Fallo la aplicacion o la idempotencia de la interfaz Android.'
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+    git -C $fixture apply --reverse $interfaz
+    Verificar-Comando 'No se pudo actualizar desde la tercera version Android.'
+    $capas.Remove('interfazAndroid')
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+    git -C $fixture apply --reverse $rendimiento
+    Verificar-Comando 'Fallo la aplicacion o la idempotencia del parche de rendimiento Android.'
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+    git -C $fixture apply --reverse $rendimiento
+    Verificar-Comando 'No se pudo actualizar desde la segunda version Android.'
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros -android $android -pantallaAndroid $pantalla
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros -android $android -pantallaAndroid $pantalla
+    git -C $fixture apply --reverse $pantalla
+    Verificar-Comando 'Fallo la aplicacion limpia o la idempotencia del ajuste de pantalla Android.'
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros -android $android -pantallaAndroid $pantalla
+    git -C $fixture apply --reverse $pantalla
+    Verificar-Comando 'No se pudo actualizar desde la primera version Android.'
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros -android $android
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros -android $android
+    git -C $fixture apply --reverse $android
+    Verificar-Comando 'Fallo la aplicacion limpia o la idempotencia de Android.'
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros -android $android
+    git -C $fixture apply --reverse $android
+    Verificar-Comando 'No se pudo actualizar la compatibilidad desde v1.0.5.'
     Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros
     Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros
     git -C $fixture apply --reverse $filtros

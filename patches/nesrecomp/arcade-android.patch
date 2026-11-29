@@ -1,0 +1,145 @@
+diff --git a/runner/cyc/cyc.cmake b/runner/cyc/cyc.cmake
+--- a/runner/cyc/cyc.cmake
++++ b/runner/cyc/cyc.cmake
+@@ -123,10 +123,12 @@
+             unset(SDL2_DIR)
+         endif()
+     endif()
+-    find_package(SDL2 CONFIG QUIET)
+-    if(NOT SDL2_FOUND)
+-        message(STATUS "${target}: SDL2 not found, building headless only")
+-        return()
++    if(NOT TARGET SDL2::SDL2)
++        find_package(SDL2 CONFIG QUIET)
++        if(NOT SDL2_FOUND)
++            message(STATUS "${target}: SDL2 not found, building headless only")
++            return()
++        endif()
+     endif()
+     target_sources(${target} PRIVATE ${NESRECOMP_CYC_DIR}/cyc_sdl.c ${NESRECOMP_CYC_DIR}/cyc_input.c
+         ${NESRECOMP_CYC_DIR}/cyc_settings.c ${NESRECOMP_CYC_DIR}/cyc_tcp.c)
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -317,9 +317,14 @@
+     if (arcade_menu_active()) {
+         /* Keep the OpenGL window flag across the handoff. SDL can recreate the
+          * native window when a renderer asks for a different graphics backend. */
++#ifdef __ANDROID__
++        const char *driver_name = "opengles2";
++#else
++        const char *driver_name = "opengl";
++#endif
+         for (int i = 0; i < SDL_GetNumRenderDrivers(); ++i) {
+             SDL_RendererInfo driver;
+-            if (!SDL_GetRenderDriverInfo(i, &driver) && !strcmp(driver.name, "opengl"))
++            if (!SDL_GetRenderDriverInfo(i, &driver) && !strcmp(driver.name, driver_name))
+                 return SDL_CreateRenderer(s_win, i, SDL_RENDERER_ACCELERATED);
+         }
+         SDL_SetError("OpenGL SDL renderer unavailable");
+@@ -492,6 +497,7 @@
+ static void apply_settings(void)
+ {
+     if (!s_win) return;
++#ifndef __ANDROID__
+     Uint32 fs = s_set.fullscreen == 1 ? SDL_WINDOW_FULLSCREEN_DESKTOP : s_set.fullscreen == 2 ? SDL_WINDOW_FULLSCREEN : 0;
+     if ((SDL_GetWindowFlags(s_win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != fs)
+         SDL_SetWindowFullscreen(s_win, fs);
+@@ -502,6 +508,7 @@
+         s_applied_picture_w = picture_w();
+         s_applied_picture_h = logical_h();
+     }
++#endif
+     SDL_RenderSetLogicalSize(s_ren, picture_w(), logical_h());
+     apply_picture_scale();
+     if (s_tex) SDL_SetTextureScaleMode(s_tex, s_set.linear_filter ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+@@ -1782,11 +1789,13 @@
+             fflush(stdout);
+         }
+         if (edge[CYC_SC_DISK] && s_fds) cyc_host_disk_press(now, s_frames_done);
++#ifndef __ANDROID__
+         if (edge[CYC_SC_FULLSCREEN]) {
+             s_set.fullscreen = s_set.fullscreen ? 0 : 1;
+             apply_settings();
+             save_settings();
+         }
++#endif
+ /* Modo arcade: F8 y F9 no permiten guardar ni cargar partidas. */;
+         if (edge[CYC_SC_SCREENSHOT]) {
+             char name[64];
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -409,9 +409,13 @@
+     const int *control = arcade_control_setting(it);
+     if (control) { *out = *control; return 1; }
+ #endif
+-    if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN))
++    if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN)) {
++#ifdef __ANDROID__
++        *out = 1;
++#else
+         *out = it->maximum == 1 ? (s->fullscreen != 0) : s->fullscreen;
+-    else if (is_key(it, RECOMP_RUNTIME_UI_KEY_WINDOW_SCALE)) *out = s->window_scale;
++#endif
++    } else if (is_key(it, RECOMP_RUNTIME_UI_KEY_WINDOW_SCALE)) *out = s->window_scale;
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) *out = s->integer_scale;
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_LINEAR_FILTER)) *out = s->linear_filter;
+ #ifdef ARCADE_NATIVE_MENU
+@@ -608,6 +612,9 @@
+         return !nes_fds_hle_plan_denied(p, ax) || *nes_fds_hle_ask_axis(&s_host.settings->fds_hle, ax) > 0;
+     }
+     if (is_key(it, RECOMP_RUNTIME_UI_KEY_WINDOW_SCALE)) return s_host.settings->fullscreen == 0;
++#ifdef __ANDROID__
++    if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN)) return 0;
++#endif
+     if (is_key(it, "cyc.arcade.vsync")) return s_host.settings->fps_target == 60;
+ #ifdef ARCADE_NATIVE_MENU
+     if (is_key(it, ARCADE_FILTER_INTENSITY_KEY))
+diff --git a/runner/cyc/cyc_ui_imgui.cpp b/runner/cyc/cyc_ui_imgui.cpp
+--- a/runner/cyc/cyc_ui_imgui.cpp
++++ b/runner/cyc/cyc_ui_imgui.cpp
+@@ -9,6 +9,9 @@
+ #include "recomp_runtime_ui.h"
+ 
+ #include <SDL.h>
++#ifdef __ANDROID__
++#include <SDL_system.h>
++#endif
+ 
+ #include "imgui.h"
+ #include "imgui_impl_sdl2.h"
+@@ -51,7 +54,13 @@
+     arcade_font_config.PixelSnapH = true;
+ 
+     ImFont *arcade_font = nullptr;
++#ifdef __ANDROID__
++    const char *arcade_base = SDL_AndroidGetInternalStoragePath();
++    const char *separator = "/";
++#else
+     char *arcade_base = SDL_GetBasePath();
++    const char *separator = "";
++#endif
+ 
+     if (arcade_base) {
+         char arcade_path[2048];
+@@ -59,14 +68,16 @@
+         int n = std::snprintf(
+             arcade_path,
+             sizeof(arcade_path),
+-            "%sassets/fonts/PixelifySans.ttf",
+-            arcade_base
++            "%s%sassets/fonts/PixelifySans.ttf",
++            arcade_base, separator
+         );
+ 
+         char menu_font_path[2048];
+         const int menu_length = std::snprintf(menu_font_path, sizeof(menu_font_path),
+-            "%sassets/fonts/Super Mario Bros. NES.ttf", arcade_base);
++            "%s%sassets/fonts/Super Mario Bros. NES.ttf", arcade_base, separator);
++#ifndef __ANDROID__
+         SDL_free(arcade_base);
++#endif
+ 
+         if (n > 0 && n < (int)sizeof(arcade_path)) {
+             arcade_font = io.Fonts->AddFontFromFileTTF(
