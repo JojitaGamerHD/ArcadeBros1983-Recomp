@@ -8,12 +8,16 @@ int main(void) {
     CHECK(s.music_enabled == 0 && s.music_volume == 35);
     CHECK(s.frame_mode == 0 && s.frame_rgb == 0xFFB02Bu);
     CHECK(s.visual_filter == 0 && s.grid_intensity == 35);
+    CHECK(s.game_outlines == 0);
+    CHECK(s.game_background_rgb == 0x191919u);
     CHECK(s.scanline_intensity == 35 && s.crt_intensity == 35);
     s.music_enabled = 1; s.music_volume = 64;
     s.show_fps = 1; s.fps_target = 120;
     s.frame_mode = 1; s.frame_rgb = 0x123ABCu;
     s.visual_filter = ARCADE_FILTER_CRT; s.grid_intensity = 76;
     s.scanline_intensity = 20; s.crt_intensity = 55;
+    s.game_outlines = 1;
+    s.game_background_rgb = 0x264867u;
     CHECK(cyc_settings_save(&s, "music-settings-test.ini", NULL));
     cyc_settings_default(&loaded);
     CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", stderr, NULL));
@@ -22,20 +26,27 @@ int main(void) {
     CHECK(loaded.frame_mode == 1 && loaded.frame_rgb == 0x123ABCu);
     CHECK(loaded.visual_filter == ARCADE_FILTER_CRT && loaded.grid_intensity == 76);
     CHECK(loaded.scanline_intensity == 20 && loaded.crt_intensity == 55);
+    CHECK(loaded.game_outlines == 1);
+    CHECK(loaded.game_background_rgb == 0x264867u);
     FILE *f = fopen("music-settings-test.ini", "wb"); CHECK(f);
     fputs("[Audio]\nMusicEnabled = 0\nMusicVolume = 999\n", f); fclose(f);
     CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", stderr, NULL));
     CHECK(loaded.music_enabled == 0 && loaded.music_volume == 100);
     CHECK(loaded.frame_mode == 1 && loaded.frame_rgb == 0x123ABCu);
     CHECK(loaded.visual_filter == ARCADE_FILTER_CRT && loaded.grid_intensity == 76);
+    CHECK(loaded.game_outlines == 1);
+    CHECK(loaded.game_background_rgb == 0x264867u);
     f = fopen("music-settings-test.ini", "wb"); CHECK(f);
     fputs("[Display]\nFrameMode = 2\nFrameColor = #12345Z\n"
           "VisualFilter = 4294967296\nGridIntensity = 101\n"
-          "ScanlineIntensity = -1\nCrtIntensity = 101\n", f); fclose(f);
+          "ScanlineIntensity = -1\nCrtIntensity = 101\nGameOutlines = 2\n"
+          "GameBackgroundColor = #12ZZ56\n", f); fclose(f);
     CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", NULL, NULL));
     CHECK(loaded.frame_mode == 1 && loaded.frame_rgb == 0x123ABCu);
     CHECK(loaded.visual_filter == ARCADE_FILTER_CRT && loaded.grid_intensity == 76);
     CHECK(loaded.scanline_intensity == 20 && loaded.crt_intensity == 55);
+    CHECK(loaded.game_outlines == 1);
+    CHECK(loaded.game_background_rgb == 0x264867u);
     f = fopen("music-settings-test.ini", "wb"); CHECK(f);
     fputs("[Display]\nFrameMode = 0\nFrameColor = #000000\n"
           "VisualFilter = 1\nGridIntensity = 0\n", f); fclose(f);
@@ -44,6 +55,8 @@ int main(void) {
     CHECK(loaded.frame_mode == 0 && loaded.frame_rgb == 0);
     CHECK(loaded.visual_filter == ARCADE_FILTER_GRID && loaded.grid_intensity == 0);
     CHECK(loaded.scanline_intensity == 35 && loaded.crt_intensity == 35);
+    CHECK(loaded.game_outlines == 0);
+    CHECK(loaded.game_background_rgb == 0x191919u);
     CHECK(!arcade_filter_intensity_name(ARCADE_FILTER_NONE) && !arcade_filter_intensity_name(ARCADE_FILTER_SHARP));
     const uint32_t source[] = {1, 2, 3, 4};
     uint32_t expanded[20] = {0};

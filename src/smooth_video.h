@@ -47,7 +47,23 @@ typedef struct ArcadeSmoothFrame {
     int native_valid;
     unsigned color_enabled; /* bits 0/1: Mario/Luigi, presentation only */
     uint32_t player_colors[2][3];
+#ifdef ARCADE_PC_BACKGROUND
+    const uint32_t *backdrop; /* Optional 256x240 layer beneath NES pixels. */
+    const uint8_t *backdrop_tiles; /* Additional terrain coverage for this layer only. */
+    const uint8_t *backdrop_terrain; /* Terrain which a visible sprite may outline against. */
+    const uint8_t *backdrop_hud; /* Foreground HUD coverage, including its outline. */
+    const uint8_t *backdrop_sprite_holes; /* Entity group at an enclosed transparent pixel. */
+#endif
 } ArcadeSmoothFrame;
+
+#ifdef ARCADE_PC_BACKGROUND
+enum { ARCADE_HUD_OUTLINE = 1, ARCADE_HUD_CONTENT = 2 };
+
+/* Sprite provenance stores the entity in its upper six bits and the actual
+ * foreground color index in its lower two bits. */
+void arcade_sprite_backdrop_masks(const uint8_t *sprites, const uint8_t groups[64],
+                                 const uint8_t *hud, uint8_t *holes, uint8_t *outline);
+#endif
 
 /* Returns an opaque 1536x1440 ARGB8888 canvas owned by this module, valid
  * until the next call, or NULL to request native fallback. Rational alpha

@@ -11,6 +11,10 @@ typedef struct {
 void arcade_video_init(void);
 void arcade_video_frame(void);
 void arcade_video_set_interpolation(bool enabled);
+#ifdef ARCADE_PC_BACKGROUND
+void arcade_video_set_outlines(bool enabled);
+void arcade_video_set_background_color(uint32_t rgb);
+#endif
 void arcade_video_phase(void *ctx, unsigned numerator, unsigned denominator);
 unsigned arcade_video_scale(void *ctx);
 const uint32_t *arcade_video_present(void *ctx, int *width, int *height);

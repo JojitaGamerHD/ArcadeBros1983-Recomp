@@ -51,8 +51,8 @@ static inline unsigned arcade_bonus_sprite_players(const ArcadeSpriteLayout *lay
     return players;
 }
 
-static inline unsigned arcade_player_sprite_owner(const ArcadeSpriteLayout *layout,
-                                                  unsigned slot, const uint8_t entry[4]) {
+static inline unsigned arcade_sprite_group(const ArcadeSpriteLayout *layout,
+                                           unsigned slot, const uint8_t entry[4]) {
     static const unsigned counts[8]={6,4,2,2,2,2,2,1};
     if (!layout || (!layout->gameplay && !layout->bonus_results) || slot>=64 || entry[0]>=0xEF) return 0;
     for (unsigned b=0;b<4;++b) {
@@ -74,9 +74,15 @@ static inline unsigned arcade_player_sprite_owner(const ArcadeSpriteLayout *layo
         if (layout->draw[e]>=8 || (layout->offset[e]&3)) continue;
         unsigned first=layout->offset[e]/4u, count=counts[layout->draw[e]];
         if (first+count>64 || slot<first || slot>=first+count) continue;
-        ++claims; owner=e<2?e+1:0;
+        ++claims; owner=e+1;
     }
     return claims==1?owner:0;
+}
+
+static inline unsigned arcade_player_sprite_owner(const ArcadeSpriteLayout *layout,
+                                                  unsigned slot, const uint8_t entry[4]) {
+    unsigned group = arcade_sprite_group(layout, slot, entry);
+    return group <= 2 ? group : 0;
 }
 
 static inline unsigned arcade_recolor_native(uint32_t *out, const uint32_t *native,

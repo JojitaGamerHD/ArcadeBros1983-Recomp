@@ -1,0 +1,211 @@
+diff --git a/src/recomp_launcher.h b/src/recomp_launcher.h
+--- a/src/recomp_launcher.h
++++ b/src/recomp_launcher.h
+@@ -1587,6 +1587,8 @@
+     int  arcade_grid_intensity; /* 0..100 */
+     int  arcade_scanline_intensity;
+     int  arcade_crt_intensity;
++    int  arcade_game_outlines; /* bool */
++    uint32_t arcade_game_background_rgb; /* RGB24 */
+ };
+ #define RECOMP_LAUNCHER_HAS_ZAPPER_SETTINGS 1
+ 
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14179,7 +14179,7 @@
+ 
+ constexpr ImU32 arcade_warm = IM_COL32(255, 170, 97, 255);
+ 
+-enum class ArcadeOptionsPage { Categories, Audio, Controls, Graphics, FrameColor, Bindings, Shortcuts };
++enum class ArcadeOptionsPage { Categories, Audio, Controls, Graphics, FrameColor, Bindings, Shortcuts, BackgroundColor };
+ 
+ struct ArcadeTitleState {
+     // 0 is the main screen. 1 and 2 are player counts; 3 is credits.
+@@ -14190,8 +14190,8 @@
+     int options_selection = 0;
+     bool focus_options = true;
+     bool options_modal = false;
+-    uint32_t original_frame_rgb = 0;
+-    float frame_hsv[3] = {};
++    uint32_t original_color = 0;
++    float color_hsv[3] = {};
+ };
+ 
+ using ArcadeTitleCanvas = ArcadeMenuCanvas;
+@@ -14537,11 +14537,24 @@
+         5 * rows.value("VOLUMEN DE MÚSICA:", value, y + rows.canvas.row), 0, 100);
+ }
+ 
++uint32_t& arcade_option_color(LauncherModel* m, ArcadeOptionsPage page) {
++    return page == ArcadeOptionsPage::BackgroundColor ? m->s.arcade_game_background_rgb : m->s.arcade_frame_rgb;
++}
++
++void open_arcade_option_color(LauncherModel* m, ArcadeTitleState& state, ArcadeOptionsPage page) {
++    state.original_color = arcade_option_color(m, page);
++    const ImVec4 rgb = ImGui::ColorConvertU32ToFloat4(arcade_rgb(state.original_color));
++    ImGui::ColorConvertRGBtoHSV(rgb.x, rgb.y, rgb.z, state.color_hsv[0], state.color_hsv[1], state.color_hsv[2]);
++    state.options = page;
++    state.focus_options = true;
++}
++
+ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleState& state) {
+     float y = arcade_first_row;
+     int aspect_rows = 0;
+     const auto option = [&](const char* label, const char* value, float at, bool enabled = true) {
+-        return rows.value(label, value, at, true, enabled, 0, 620, 894);
++        return rows.value(label, value, at, true, enabled, 0,
++                          ArcadeMenuCanvas::graphics_label_x, ArcadeMenuCanvas::graphics_value_x);
+     };
+ #ifdef __ANDROID__
+     option("MODO DE PANTALLA:", "COMPLETA", y, false);
+@@ -14586,12 +14599,9 @@
+         m->s.arcade_frame_mode = !m->s.arcade_frame_mode;
+     std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(m->s.arcade_frame_rgb));
+     if (rows.value("COLOR MARCO:", value, y += rows.canvas.row, true, m->s.arcade_frame_mode != 0,
+-                   arcade_rgb(m->s.arcade_frame_rgb), 620, 894, false)) {
+-        state.original_frame_rgb = m->s.arcade_frame_rgb;
+-        const ImVec4 rgb = ImGui::ColorConvertU32ToFloat4(arcade_rgb(m->s.arcade_frame_rgb));
+-        ImGui::ColorConvertRGBtoHSV(rgb.x, rgb.y, rgb.z, state.frame_hsv[0], state.frame_hsv[1], state.frame_hsv[2]);
+-        state.options = ArcadeOptionsPage::FrameColor;
+-        state.focus_options = true;
++                   arcade_rgb(m->s.arcade_frame_rgb), ArcadeMenuCanvas::graphics_label_x,
++                   ArcadeMenuCanvas::graphics_value_x, false)) {
++        open_arcade_option_color(m, state, ArcadeOptionsPage::FrameColor);
+     }
+ #ifdef ARCADE_NATIVE_MENU
+     int& filter = m->s.arcade_visual_filter;
+@@ -14600,43 +14610,56 @@
+     filter = (filter + change + ARCADE_FILTER_COUNT) % ARCADE_FILTER_COUNT;
+     int* intensity = arcade_filter_intensity(filter, &m->s.arcade_grid_intensity,
+                                             &m->s.arcade_scanline_intensity, &m->s.arcade_crt_intensity);
++    int row_count = 8 + aspect_rows;
+     if (intensity) {
+         char label[40];
+         std::snprintf(label, sizeof(label), "%s:", arcade_filter_intensity_name(filter));
+         arcade_percent(value, *intensity);
+-        *intensity = std::clamp(*intensity + 5 * option(label, value, y + rows.canvas.row), 0, 100);
+-        return 9 + aspect_rows;
+-    }
+-    return 8 + aspect_rows;
++        *intensity = std::clamp(*intensity + 5 * option(label, value, y += rows.canvas.row), 0, 100);
++        ++row_count;
++    }
++#ifdef ARCADE_PC_BACKGROUND
++    int& outlines = m->s.arcade_game_outlines;
++    if (option("BORDES DEL JUEGO:", outlines ? "ACTIVADO" : "DESACTIVADO", y += rows.canvas.row))
++        outlines = !outlines;
++    const uint32_t background = m->s.arcade_game_background_rgb;
++    std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(background));
++    if (rows.value("COLOR DEL FONDO:", value, y + rows.canvas.row, true, outlines != 0,
++                   arcade_rgb(background), ArcadeMenuCanvas::graphics_label_x,
++                   ArcadeMenuCanvas::graphics_value_x, false))
++        open_arcade_option_color(m, state, ArcadeOptionsPage::BackgroundColor);
++    row_count += 2;
++#endif
++    return row_count;
+ #else
+     return 7 + aspect_rows;
+ #endif
+ }
+ 
+-void draw_arcade_frame_color(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleState& state) {
++void draw_arcade_option_color(uint32_t& color, ArcadeOptionsRows& rows, ArcadeTitleState& state) {
+     char value[16];
+-    std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(m->s.arcade_frame_rgb));
++    std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(color));
+     rows.canvas.text(value, rows.canvas.middle, arcade_first_row);
+-    rows.canvas.swatch(rows.canvas.middle + 115, arcade_first_row, arcade_rgb(m->s.arcade_frame_rgb));
++    rows.canvas.swatch(rows.canvas.middle + 115, arcade_first_row, arcade_rgb(color));
+     static const char* const labels[] = {"TONO:", "SATURACIÓN:", "BRILLO:"};
+     bool changed = false;
+     for (int i = 0; i < IM_ARRAYSIZE(labels); ++i) {
+         const int range = i == 0 ? 360 : 100;
+-        const int current = int(std::lround(state.frame_hsv[i] * range));
++        const int current = int(std::lround(state.color_hsv[i] * range));
+         std::snprintf(value, sizeof(value), "%d", current);
+         const int delta = rows.value(labels[i], value,
+             arcade_first_row + rows.canvas.row + rows.canvas.gap + i * rows.canvas.row,
+             true, true, 0, 557, 707);
+         if (!delta) continue;
+         const int next = i == 0 ? (current + delta + range) % range : std::clamp(current + delta, 0, range);
+-        state.frame_hsv[i] = static_cast<float>(next) / range;
++        state.color_hsv[i] = static_cast<float>(next) / range;
+         changed = true;
+     }
+     if (changed) {
+         ImVec4 rgb;
+-        ImGui::ColorConvertHSVtoRGB(state.frame_hsv[0], state.frame_hsv[1], state.frame_hsv[2],
++        ImGui::ColorConvertHSVtoRGB(state.color_hsv[0], state.color_hsv[1], state.color_hsv[2],
+                                    rgb.x, rgb.y, rgb.z);
+-        m->s.arcade_frame_rgb = (uint32_t(std::lround(rgb.x * 255)) << 16) |
++        color = (uint32_t(std::lround(rgb.x * 255)) << 16) |
+             (uint32_t(std::lround(rgb.y * 255)) << 8) | uint32_t(std::lround(rgb.z * 255));
+     }
+ }
+@@ -14815,7 +14838,8 @@
+         state.focus_options = true;
+         switch (page) {
+             case ArcadeOptionsPage::FrameColor:
+-                if (cancel) m->s.arcade_frame_rgb = state.original_frame_rgb;
++            case ArcadeOptionsPage::BackgroundColor:
++                if (cancel) arcade_option_color(m, page) = state.original_color;
+                 state.options = ArcadeOptionsPage::Graphics;
+                 break;
+             case ArcadeOptionsPage::Bindings:
+@@ -14846,7 +14870,9 @@
+         case ArcadeOptionsPage::Controls: draw_arcade_controls(m, rows, state); last = 5; break;
+         case ArcadeOptionsPage::Graphics: last = draw_arcade_graphics(m, rows, state); break;
+         case ArcadeOptionsPage::FrameColor:
+-            draw_arcade_frame_color(m, rows, state); last = 4; extra_gap = canvas.gap; break;
++        case ArcadeOptionsPage::BackgroundColor:
++            draw_arcade_option_color(arcade_option_color(m, page), rows, state);
++            last = 4; extra_gap = canvas.gap; break;
+         case ArcadeOptionsPage::Bindings: draw_arcade_bindings(m, rows); last = 5; break;
+         case ArcadeOptionsPage::Shortcuts:
+             draw_arcade_shortcuts(m, rows); last = 4; extra_gap = canvas.gap; break;
+diff --git a/src/common/backends/imgui/runtime_ui_imgui.cpp b/src/common/backends/imgui/runtime_ui_imgui.cpp
+--- a/src/common/backends/imgui/runtime_ui_imgui.cpp
++++ b/src/common/backends/imgui/runtime_ui_imgui.cpp
+@@ -759,7 +759,11 @@
+         canvas.draw = ImGui::GetWindowDrawList();
+         const bool graphics = std::strcmp(ui->page, "Opciones/Gráficos") == 0;
+         float panel_width = arcade_pause_side;
++#ifdef ARCADE_PC_BACKGROUND
++        if (graphics) panel_width = 944;
++#else
+         if (graphics) panel_width = 912;
++#endif
+         else if (std::strcmp(ui->page, "Opciones/Colores") == 0) panel_width = 680;
+         else if (ui->page_depth >= 2) panel_width = 816;
+         paint_arcade_pause_panel(canvas, panel_width);
+@@ -795,9 +799,9 @@
+                 pause_value(ui, item, value, swatch);
+                 if (graphics) {
+                     std::snprintf(name, sizeof(name), "%s:", label);
+-                    canvas.choice(name, 620, y, selected, 1);
+-                    canvas.text(value, 894, y, canvas.white, 1);
+-                    if (swatch) canvas.swatch(906, y, swatch);
++                    canvas.choice(name, canvas.graphics_label_x, y, selected, 1);
++                    canvas.text(value, canvas.graphics_value_x, y, canvas.white, 1);
++                    if (swatch) canvas.swatch(canvas.graphics_value_x + 12, y, swatch);
+                 } else {
+                     std::snprintf(name, sizeof(name), "%s: %s", label, value);
+                     canvas.choice(name, canvas.middle, y, selected);
+diff --git a/src/common/backends/imgui/arcade_menu_canvas.h b/src/common/backends/imgui/arcade_menu_canvas.h
+--- a/src/common/backends/imgui/arcade_menu_canvas.h
++++ b/src/common/backends/imgui/arcade_menu_canvas.h
+@@ -32,6 +32,13 @@
+     static constexpr float body = 32.0f;
+     static constexpr float row = 32.0f;
+     static constexpr float gap = 38.0f;
++#ifdef ARCADE_PC_BACKGROUND
++    static constexpr float graphics_label_x = 588.0f;
++    static constexpr float graphics_value_x = 914.0f;
++#else
++    static constexpr float graphics_label_x = 620.0f;
++    static constexpr float graphics_value_x = 894.0f;
++#endif
+     static constexpr ImU32 white = IM_COL32_WHITE;
+     static constexpr float cursor_width = 28.0f;
+     static constexpr float cursor_gap = 14.0f;

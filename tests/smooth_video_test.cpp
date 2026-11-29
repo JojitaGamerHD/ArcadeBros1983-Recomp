@@ -143,6 +143,152 @@ int main() {
     a->oam[2]=0x20; a->bg_opaque[40*256+20]=1; *b=*a;
     p=arcade_smooth_render_pair(a.get(),b.get(),0,1,&w,&h); CHECK(p && p[40*6*SW+20*6]==BG);
     a->eligible=0; CHECK(!arcade_smooth_render_pair(a.get(),b.get(),0,1,&w,&h));
+
+    constexpr uint32_t PHOTO = 0xff402080u;
+    constexpr uint32_t BLACK = 0xff000000u;
+    std::vector<uint32_t> backdrop(ARCADE_SMOOTH_PIXELS, PHOTO);
+    blank(*a); sprite(*a,0,20,40,1,0x20);
+    a->backdrop = backdrop.data();
+    a->native_valid = 1;
+    a->bg_opaque[40*256+20] = 1;
+    a->bg_opaque[40*256+22] = 1;
+    a->mask[39] &= ~0x08;
+    *b = *a; b->group_x[1] = 24; b->oam[3] = 24;
+    p = arcade_smooth_render_pair(a.get(), b.get(), 0, 2, &w, &h);
+    CHECK(p && p[39*6*SW] == BG && p[40*6*SW] == PHOTO);
+    CHECK(p[40*6*SW+20*6] == BG && p[40*6*SW+21*6] == RED);
+    p = arcade_smooth_render_pair(a.get(), b.get(), 1, 2, &w, &h);
+    CHECK(p && p[40*6*SW+21*6] == BLACK && p[40*6*SW+19*6] == PHOTO);
+    CHECK(p[40*6*SW+22*6] == BG && p[40*6*SW+23*6] == RED);
+
+    // Closing a hole uses the whole actor, including adjacent sprite tiles.
+    std::vector<uint8_t> sprite_pixels(ARCADE_SMOOTH_PIXELS), holes(ARCADE_SMOOTH_PIXELS);
+    std::vector<uint8_t> outline(ARCADE_SMOOTH_PIXELS);
+    uint8_t sprite_groups[64] = {3, 2};
+    for (int y = 40; y <= 44; ++y) {
+        for (int x = 20; x <= 30; ++x) {
+            if (y == 40 || y == 44 || x == 20 || x == 30)
+                sprite_pixels[y*256 + x] = (3 << 2) | 1;
+        }
+    }
+    sprite_pixels[0] = 1; // A visible sprite without an interpolation group.
+    arcade_sprite_backdrop_masks(sprite_pixels.data(), sprite_groups, nullptr, holes.data(), outline.data());
+    CHECK(holes[42*256+28] == 3 && holes[42*256+20] == 0 && holes[42*256+19] == 0);
+    CHECK(outline[257] && !outline[2] && !outline[255]);
+    CHECK(outline[39*256+19] && !outline[38*256+19] && !outline[42*256+27]);
+    sprite_pixels[44*256+29] = 0;
+    arcade_sprite_backdrop_masks(sprite_pixels.data(), sprite_groups, nullptr, holes.data(), outline.data());
+    CHECK(holes[42*256+28] == 0);
+    sprite_pixels[52*256+20] = (3 << 2) | 1;
+    sprite_pixels[52*256+21] = sprite_pixels[52*256+22] = (2 << 2) | 1;
+    arcade_sprite_backdrop_masks(sprite_pixels.data(), sprite_groups, nullptr, holes.data(), outline.data());
+    CHECK(!outline[52*256+20] && outline[52*256+21] && !outline[52*256+22]);
+    std::swap(sprite_groups[0], sprite_groups[1]);
+    arcade_sprite_backdrop_masks(sprite_pixels.data(), sprite_groups, nullptr, holes.data(), outline.data());
+    CHECK(outline[52*256+20] && !outline[52*256+21] && !outline[52*256+22]);
+
+    // The dark interior travels with the actor in a subframe; terrain is fixed.
+    blank(*a); sprite(*a,0,20,40,3);
+    std::fill_n(a->chr, 8, uint8_t(0));
+    a->chr[0] = a->chr[4] = 0xf8;
+    a->chr[1] = a->chr[2] = a->chr[3] = 0x88;
+    std::fill(holes.begin(), holes.end(), uint8_t(0));
+    holes[42*256+22] = 3;
+    std::vector<uint8_t> terrain(ARCADE_SMOOTH_PIXELS);
+    terrain[41*256+50] = 1;
+    a->backdrop = backdrop.data();
+    a->backdrop_tiles = terrain.data();
+    a->backdrop_sprite_holes = holes.data();
+    *b = *a; b->group_x[3] = 24; b->oam[3] = 24;
+    p = arcade_smooth_render_pair(a.get(), b.get(), 1, 2, &w, &h);
+    CHECK(p && p[42*6*SW+24*6] == BG && p[42*6*SW+25*6] == BLACK);
+    CHECK(p[42*6*SW+22*6] == RED);
+    CHECK(p[41*6*SW+50*6] == BG && p[41*6*SW+51*6] == PHOTO);
+
+    // Fractional motion moves the whole outline and never leaves a seam
+    // between two tiles, including where another sprite crosses the border.
+    blank(*a); sprite(*a,0,20,40,1); sprite(*a,1,28,40,1);
+    a->group_x[1] = 20;
+    a->backdrop = backdrop.data();
+    *b = *a; b->group_x[1] = 21; b->group_y[1] = 41;
+    b->oam[3] = 21; b->oam[7] = 29;
+    b->oam[0] = b->oam[4] = 40;
+    for (unsigned d = 2; d <= 3; ++d) {
+        for (unsigned n = 1; n < d; ++n) {
+            p = arcade_smooth_render_pair(a.get(), b.get(), n, d, &w, &h);
+            CHECK(p && count(p, RED) == 128u*36u && count(p, BLACK) == 52u*36u);
+            const int shift = int(n) * (6 / int(d));
+            const int top = 40*6 + shift, left = 20*6 + shift;
+            CHECK(p[(top-6)*SW+left-6] == BLACK && p[(top-7)*SW+left-6] == PHOTO);
+            CHECK(p[top*SW+left-7] == PHOTO && p[top*SW+left-6] == BLACK);
+            CHECK(p[top*SW+left+47] == RED && p[top*SW+left+48] == RED);
+        }
+    }
+    sprite(*a,2,36,40,0,1); sprite(*b,2,36,40,0,1);
+    p = arcade_smooth_render_pair(a.get(), b.get(), 1, 2, &w, &h);
+    CHECK(p && p[40*6*SW+36*6] == BLACK && p[40*6*SW+38*6] == GREEN);
+    CHECK(p[41*6*SW+36*6] == RED);
+
+    // The seam belongs to the foreground actor even when its group number
+    // is greater. Contact with terrain does not drop the silhouette.
+    blank(*a); sprite(*a,0,20,40,4); sprite(*a,1,27,40,1,1);
+    a->backdrop = backdrop.data();
+    *b = *a;
+    p = arcade_smooth_render_pair(a.get(), b.get(), 1, 3, &w, &h);
+    CHECK(p && p[43*6*SW+27*6] == RED && p[43*6*SW+28*6] == BLACK &&
+          p[43*6*SW+29*6] == GREEN);
+    blank(*a); sprite(*a,0,27,40,1,1); sprite(*a,1,20,40,4);
+    a->backdrop = backdrop.data();
+    *b = *a;
+    p = arcade_smooth_render_pair(a.get(), b.get(), 1, 2, &w, &h);
+    CHECK(p && p[43*6*SW+25*6] == RED && p[43*6*SW+26*6] == BLACK &&
+          p[43*6*SW+27*6] == GREEN);
+
+    blank(*a); sprite(*a,0,20,40,3);
+    a->backdrop = backdrop.data();
+    a->backdrop_terrain = terrain.data();
+    a->bg_opaque[43*256+28] = a->bg_opaque[43*256+29] = 1;
+    a->bg_opaque[42*256+28] = 1;
+    terrain[43*256+28] = terrain[43*256+29] = 1;
+    *b = *a;
+    p = arcade_smooth_render_pair(a.get(), b.get(), 1, 3, &w, &h);
+    CHECK(p && p[43*6*SW+27*6] == RED && p[43*6*SW+28*6] == BLACK &&
+          p[43*6*SW+29*6] == BG && p[42*6*SW+28*6] == BG);
+
+    // A fully hidden sprite must never leave a silhouette across a pipe.
+    blank(*a); sprite(*a,0,20,40,0,0x20);
+    a->backdrop = backdrop.data();
+    for (int y = 40; y < 48; ++y) std::fill_n(a->bg_opaque + y*256+20, 8, uint8_t(1));
+    *b = *a;
+    p = arcade_smooth_render_pair(a.get(), b.get(), 1, 3, &w, &h);
+    CHECK(p && count(p, BLACK) == 0 && count(p, RED) == 0);
+
+    // A player can cross HUD glyphs and the timer's black interior without
+    // erasing either the original pixels or their one-pixel outline.
+    blank(*a); sprite(*a,0,20,40,1);
+    a->backdrop = backdrop.data();
+    std::vector<uint8_t> hud(ARCADE_SMOOTH_PIXELS);
+    a->backdrop_hud = hud.data();
+    for (int y = 40; y < 47; ++y) {
+        hud[y*256+24] = ARCADE_HUD_OUTLINE;
+        std::fill_n(hud.data()+y*256+25, 4, uint8_t(ARCADE_HUD_CONTENT | ARCADE_HUD_OUTLINE));
+        hud[y*256+29] = ARCADE_HUD_OUTLINE;
+        a->background[y*256+25] = GREEN;
+        a->background[y*256+26] = BLACK;
+    }
+    *b = *a; b->group_x[1] = 22; b->oam[3] = 22;
+    for (unsigned denominator = 2; denominator <= 3; ++denominator) {
+        p = arcade_smooth_render_pair(a.get(), b.get(), 1, denominator, &w, &h);
+        CHECK(p && p[43*6*SW+23*6] == RED && p[43*6*SW+24*6] == BLACK);
+        CHECK(p[43*6*SW+25*6] == GREEN && p[43*6*SW+26*6] == BLACK &&
+              p[43*6*SW+28*6] == BG && p[43*6*SW+29*6] == BLACK);
+    }
+
+    std::fill(sprite_pixels.begin(), sprite_pixels.end(), uint8_t(0));
+    sprite_pixels[43*256+29] = (3 << 2) | 1;
+    arcade_sprite_backdrop_masks(sprite_pixels.data(), sprite_groups, hud.data(), holes.data(), outline.data());
+    CHECK(!outline[43*256+30]); // A pixel hidden under the HUD casts no outline.
+
     std::puts("PASS geometry, priority, clipping, flips, independent player colors and safe fallback.");
     return 0;
 }

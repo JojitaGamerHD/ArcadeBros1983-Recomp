@@ -32,8 +32,10 @@ add_executable(native_colors_test native_colors_test.cpp
     "${CYC_ROOT}/hw_ppu.c" "${CYC_ROOT}/hw_apu.c" "${CYC_ROOT}/hw_palette.c"
     "${CYC_ROOT}/cyc_trace.c" "${CYC_ROOT}/cyc_ring.c"
     ${NESRECOMP_CYC_SCHEDULER_SOURCES} "${CYC_ROOT}/cyc_native_none.c"
-    "${CYC_ROOT}/cyc_video.c" "${CYC_ROOT}/cyc_render.c")
-target_include_directories(native_colors_test PRIVATE "${ARCADE_ROOT}/src" ${NESRECOMP_CYC_INCLUDE_DIRS})
+    "${CYC_ROOT}/cyc_video.c" "${CYC_ROOT}/cyc_render.c"
+    "${ARCADE_ROOT}/src/smooth_host.c" "${ARCADE_ROOT}/src/smooth_video.cpp"
+    "${ARCADE_ROOT}/src/player_colors.c")
+target_include_directories(native_colors_test PRIVATE "${ARCADE_ROOT}/src" "${UI_ROOT}" ${NESRECOMP_CYC_INCLUDE_DIRS})
 target_link_libraries(native_colors_test PRIVATE ${NESRECOMP_CYC_LIBRARIES})
 target_compile_features(native_colors_test PRIVATE c_std_11 cxx_std_17)
 target_compile_definitions(native_colors_test PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -49,7 +51,7 @@ add_executable(colors_editor_test colors_editor_test.cpp color_menu_fixture.c "$
     "${UI_ROOT}/third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp")
 target_include_directories(colors_editor_test PRIVATE "${ARCADE_ROOT}/src" "${UI_ROOT}"
     "${UI_ROOT}/common" "${UI_ROOT}/third_party/imgui" "${UI_ROOT}/third_party/imgui/backends"
-    "${CYC_ROOT}" "${SDL_ROOT}/include")
+    "${CYC_ROOT}" "${SDL_ROOT}/include" "${NATIVE_MODULE_ROOT}")
 target_compile_features(colors_editor_test PRIVATE c_std_11 cxx_std_17)
 target_compile_definitions(colors_editor_test PRIVATE SDL_MAIN_HANDLED _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(colors_editor_test PRIVATE "${SDL_ROOT}/lib/x64/SDL2.lib")
@@ -97,6 +99,7 @@ set_tests_properties(controls_colors_restart PROPERTIES FIXTURES_REQUIRED contro
 
 add_executable(smooth_video_test smooth_video_test.cpp "${ARCADE_ROOT}/src/smooth_video.cpp")
 target_compile_features(smooth_video_test PRIVATE cxx_std_17)
+target_compile_definitions(smooth_video_test PRIVATE ARCADE_PC_BACKGROUND)
 target_include_directories(smooth_video_test PRIVATE "${ARCADE_ROOT}/src")
 if(MSVC)
     target_compile_options(smooth_video_test PRIVATE /utf-8 /W4)
@@ -120,7 +123,7 @@ add_test(NAME music_phase_gate COMMAND music_gate_test)
 add_executable(music_settings_test music_settings_test.c
     "${CYC_ROOT}/cyc_settings.c" "${CYC_ROOT}/cyc_input.c")
 target_compile_features(music_settings_test PRIVATE c_std_11)
-target_compile_definitions(music_settings_test PRIVATE SDL_MAIN_HANDLED _CRT_SECURE_NO_WARNINGS)
+target_compile_definitions(music_settings_test PRIVATE SDL_MAIN_HANDLED _CRT_SECURE_NO_WARNINGS ARCADE_PC_BACKGROUND)
 target_include_directories(music_settings_test PRIVATE "${CYC_ROOT}" "${SDL_ROOT}/include")
 target_link_libraries(music_settings_test PRIVATE "${SDL_ROOT}/lib/x64/SDL2.lib")
 add_custom_command(TARGET music_settings_test POST_BUILD

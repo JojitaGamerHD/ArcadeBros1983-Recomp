@@ -6,6 +6,8 @@ extern "C" {
 #include "hw_internal.h"
 }
 #include "player_sprite.h"
+#include "player_colors.h"
+#include "smooth_host.h"
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -162,6 +164,29 @@ int main() {
     CHECK(arcade_recolor_native(recolored.get(),original.get(),cyc_render_sprite_pixels(),1,rgb)==0);
     CHECK(recolored[30*256]==original[30*256]);
     ppu_state_reloaded(); CHECK(cyc_render_sprite_owner(5)==0 && cyc_sprite_capture.frame[30*256]==0);
+
+    /* Android's 60 FPS route can stop capturing the background without
+     * losing live character colors or carrying an old pair into 120 FPS. */
+    arcade_video_init();
+    CHECK(cyc_render_background(original.get()));
+    arcade_video_set_interpolation(false);
+    CHECK(!cyc_render_background(original.get()));
+    arcade_colors_load(nullptr, "ColorsEnabled", "1");
+    uint32_t active_colors[2][3]{};
+    CHECK(arcade_colors_current(active_colors) == 3);
+    pixel_setup(false,false,false); dots(4);
+    CHECK(cyc_sprite_capture.frame[30*256] == 5);
+    arcade_video_frame();
+    arcade_video_phase(nullptr, 0, 1);
+    int width = 0, height = 0;
+    const uint32_t *picture = arcade_video_present(nullptr, &width, &height);
+    CHECK(picture && width == 256 && height == 240 && arcade_video_scale(nullptr) == 1);
+    CHECK(picture[30*256] == active_colors[0][0] && picture[0] == cyc_frame_argb()[0]);
+    arcade_video_set_interpolation(true);
+    CHECK(cyc_render_background(original.get()));
+    arcade_video_phase(nullptr, 0, 2);
+    picture = arcade_video_present(nullptr, &width, &height);
+    CHECK(picture && picture[30*256] == active_colors[0][0] && arcade_video_scale(nullptr) == 1);
     std::puts("PASS native sprite colors: phase-end waits, exact bonus portraits and transitions, upload ownership, death, reorder, actual PPU evaluation/pipeline, BG priority, clipping and inert state hash.");
     return 0;
 }

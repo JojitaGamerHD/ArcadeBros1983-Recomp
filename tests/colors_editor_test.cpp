@@ -2,6 +2,9 @@
  * showing a window or requiring a ROM or physical input device. */
 #include "cyc_ui_text_input.h"
 #include "arcade_frame.h"
+#include "cyc_arcade_aspect.h"
+#include "cyc_arcade_filter_mask.h"
+#include "cyc_frame_pacing.h"
 #include "player_colors.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -10,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <vector>
 extern "C" const RecompRuntimeUiItem *test_color_menu(size_t *count);
 
 /* Exercise the shipping host/SDL/ImGui bridge, with only its menu provider
@@ -375,6 +379,57 @@ static int outer_frame_geometry() {
     return 0;
 }
 
+static int android_display_geometry_and_filters() {
+    CHECK(cyc_extra_present_fits(7500, 8333, 16666, 4800, 1000));
+    CHECK(cyc_extra_present_fits(8600, 8333, 16666, 4800, 1000));
+    CHECK(!cyc_extra_present_fits(9600, 8333, 16666, 4800, 1000));
+    CHECK(!cyc_extra_present_fits(7700, 8333, 16666, 7600, 1000));
+    CHECK(!cyc_extra_present_fits(17400, 8333, 16666, 4800, 1000));
+    const ArcadeRect rg406v = {0, 0, 960, 720};
+    const ArcadeRect square = arcade_fit_aspect_picture(rg406v, 1, 1, 240, 0);
+    CHECK(square.x == 120 && square.y == 0 && square.w == 720 && square.h == 720);
+    const ArcadeRect standard = arcade_fit_aspect_picture(rg406v, 4, 3, 240, 0);
+    CHECK(standard.x == 0 && standard.y == 0 && standard.w == 960 && standard.h == 720);
+    const ArcadeAspect wide = arcade_display_aspect(ARCADE_ASPECT_WIDE, 256, 240);
+    const ArcadeRect letterboxed = arcade_fit_aspect_picture(rg406v, wide.w, wide.h, 240, 0);
+    CHECK(letterboxed.x == 0 && letterboxed.y == 90 && letterboxed.w == 960 && letterboxed.h == 540);
+    const ArcadeFrame frame = arcade_frame_layout_aspect(960, 720, wide.w, wide.h);
+    const ArcadeRect whole = arcade_fit_aspect_picture(frame.inner, wide.w, wide.h, 240, 1);
+    CHECK(whole.w == 853 && whole.h == 480 && whole.x == 53 && whole.y == 120);
+    CHECK(frame.border == 6 && frame.outer.y == 90 && frame.outer.h == 540);
+    for (const ArcadeRect drawable : {rg406v, ArcadeRect{0, 0, 2400, 1080}}) {
+        for (int setting = ARCADE_ASPECT_NATIVE; setting < ARCADE_ASPECT_COUNT; ++setting) {
+            const ArcadeAspect aspect = arcade_display_aspect(setting, 256, 240);
+            const ArcadeFrame selected = arcade_frame_layout_aspect(drawable.w, drawable.h, aspect.w, aspect.h);
+            for (const ArcadeRect area : {selected.outer, selected.inner}) {
+                const ArcadeMenuCanvas menu = ArcadeMenuCanvas::inside(
+                    ImVec2(static_cast<float>(area.x), static_cast<float>(area.y)),
+                    ImVec2(static_cast<float>(area.w), static_cast<float>(area.h)), nullptr, nullptr);
+                const ImVec2 max = menu.point(menu.width, menu.height);
+                CHECK(menu.scale > 0.0f && menu.origin.x >= area.x && menu.origin.y >= area.y);
+                CHECK(max.x <= area.x + area.w + 0.01f && max.y <= area.y + area.h + 0.01f);
+                CHECK(std::abs((menu.origin.x + max.x) / 2 - (area.x + area.w / 2.0f)) < 0.01f);
+                CHECK(std::abs((menu.origin.y + max.y) / 2 - (area.y + area.h / 2.0f)) < 0.01f);
+            }
+        }
+    }
+    const ArcadeRect small = {0, 0, 320, 200};
+    const ArcadeRect fallback = arcade_fit_aspect_picture(small, 16, 9, 240, 1);
+    CHECK(fallback.x == 0 && fallback.y == 10 && fallback.w == 320 && fallback.h == 180);
+
+    constexpr int width = 832, height = 480, pitch = width + 7;
+    std::vector<uint32_t> mask(pitch * height, 0);
+    arcade_filter_mask(mask.data(), pitch, width, height, ARCADE_FILTER_GRID, 100);
+    CHECK(mask[0] == 0xffffffff && mask[3] == 0xff666666 && mask[2 * pitch] == 0xff666666);
+    CHECK(mask[2 * pitch + 3] == 0xff292929 && mask[width] == 0);
+    arcade_filter_mask(mask.data(), pitch, width, height, ARCADE_FILTER_SCANLINES, 100);
+    CHECK(mask[0] == 0xffffffff && mask[pitch] == 0xff666666);
+    arcade_filter_mask(mask.data(), pitch, width, height, ARCADE_FILTER_CRT, 100);
+    CHECK(mask[0] == 0xffff9b9b && mask[1] == 0xff9bff9b && mask[2] == 0xff9b9bff);
+    CHECK(mask[pitch] == 0xff8d5656 && mask[width] == 0);
+    return 0;
+}
+
 static ImVec4 editor_disc_bounds() {
     ImGuiWindow *popup=ImGui::FindWindowByName("Colores del personaje##recomp-runtime-color");
     if (!popup) return ImVec4();
@@ -516,6 +571,7 @@ static int sdl_pointer_bridge() {
 }
 
 int main() {
+    CHECK(android_display_geometry_and_filters() == 0);
     const RecompRuntimeUiItem color={"arcade.color.m1","Colores","Mario - color 1",
         "#RRGGBB",RECOMP_RUNTIME_UI_TEXT,0,0,0,nullptr,0,nullptr};
     RecompRuntimeUiConfig config{};

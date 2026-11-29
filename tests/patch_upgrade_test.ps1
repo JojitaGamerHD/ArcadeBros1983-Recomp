@@ -53,6 +53,13 @@ foreach ($case in @(
         $videoNativo = Join-Path $patchRoot 'arcade-android-native60.patch'
         $capas.videoNativoAndroid = $videoNativo
     }
+    $bordes = Join-Path $patchRoot 'arcade-pc-outlines.patch'
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
+    Aplicar-Parche $fixture $bordes $case[0]
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas -bordesPc $bordes
+    Aplicar-Parche $fixture $bordes $case[0]
+    git -C $fixture apply --reverse $bordes
+    Verificar-Comando 'Fallo la aplicacion o la idempotencia de bordes del juego.'
     if ($case[0] -eq 'engine') {
         Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
         Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas

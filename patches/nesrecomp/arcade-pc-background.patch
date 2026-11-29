@@ -1,0 +1,17 @@
+diff --git a/runner/cyc/cyc_sprite_capture.h b/runner/cyc/cyc_sprite_capture.h
+index 41568bc..dfbf031 100644
+--- a/runner/cyc/cyc_sprite_capture.h
++++ b/runner/cyc/cyc_sprite_capture.h
+@@ -21,7 +21,12 @@ static inline void cyc_sprite_capture_shift(CycSpriteCapture *capture)
+ }
+ static inline void cyc_sprite_capture_pixel(CycSpriteCapture *capture, unsigned owner, unsigned color)
+ {
++#ifdef ARCADE_PC_BACKGROUND
++    /* Keep the pattern index of visible unlabelled sprites for compositing. */
++    capture->pipe[0] = owner <= 2 && color > 0 && color <= 3
++#else
+     capture->pipe[0] = owner > 0 && owner <= 2 && color > 0 && color <= 3
++#endif
+         ? (uint8_t)((owner << 2) | color) : 0;
+ }
+ static inline void cyc_sprite_capture_output(CycSpriteCapture *capture, unsigned pixel)

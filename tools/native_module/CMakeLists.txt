@@ -60,9 +60,9 @@ if(ARCADE_WINDOWED_HOST)
     # output for --prepare-only and the existing command-line verification.
     set_target_properties(ArcadeNativeHost PROPERTIES WIN32_EXECUTABLE TRUE)
     target_link_options(ArcadeNativeHost PRIVATE /ENTRY:mainCRTStartup)
-    target_include_directories(ArcadeNativeHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(ArcadeNativeHost PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${ARCADE_ROOT}/src")
     target_compile_definitions(ArcadeNativeHost PRIVATE
-        ARCADE_NATIVE_MENU UNICODE _UNICODE
+        ARCADE_NATIVE_MENU ARCADE_PC_BACKGROUND UNICODE _UNICODE
         CYC_GAME_PLAYERS=2 NESRECOMP_GAME_PLAYERS=2 CYC_GAME_REGION=0
         "CYC_BUILD_VERSION=\"${ARCADE_RELEASE_VERSION}\"")
     set_property(TARGET ArcadeNativeHost PROPERTY NESRECOMP_CYCLE_BACKEND TRUE)

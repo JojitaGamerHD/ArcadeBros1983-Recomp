@@ -1,0 +1,43 @@
+diff --git a/runner/cyc/cyc_sprite_capture.h b/runner/cyc/cyc_sprite_capture.h
+--- a/runner/cyc/cyc_sprite_capture.h
++++ b/runner/cyc/cyc_sprite_capture.h
+@@ -1,8 +1,14 @@
+ /* Presentation-only sprite provenance. Never part of HwPpu or its hash/ABI.
+- * Owners are host labels (1/2 here), not palette numbers or RGB matches. */
++ * Owners are host labels, not palette numbers or RGB matches. */
+ #pragma once
+ #include <stdint.h>
+ #include <string.h>
++
++#ifdef ARCADE_PC_BACKGROUND
++enum { CYC_SPRITE_OWNER_MAX = 63 }; /* Six owner bits and two color bits. */
++#else
++enum { CYC_SPRITE_OWNER_MAX = 2 };
++#endif
+ 
+ typedef struct {
+     uint8_t oam_owner[64], secondary_owner[32], unit_owner[8], pipe[4];
+@@ -23,9 +29,9 @@
+ {
+ #ifdef ARCADE_PC_BACKGROUND
+     /* Keep the pattern index of visible unlabelled sprites for compositing. */
+-    capture->pipe[0] = owner <= 2 && color > 0 && color <= 3
++    capture->pipe[0] = owner <= CYC_SPRITE_OWNER_MAX && color > 0 && color <= 3
+ #else
+-    capture->pipe[0] = owner > 0 && owner <= 2 && color > 0 && color <= 3
++    capture->pipe[0] = owner > 0 && owner <= CYC_SPRITE_OWNER_MAX && color > 0 && color <= 3
+ #endif
+         ? (uint8_t)((owner << 2) | color) : 0;
+ }
+diff --git a/runner/cyc/cyc_mod.c b/runner/cyc/cyc_mod.c
+--- a/runner/cyc/cyc_mod.c
++++ b/runner/cyc/cyc_mod.c
+@@ -69,7 +69,7 @@
+     cyc_sprite_capture.oam_owner[slot]=0;
+     if (cyc_sprite_enabled && (address & 3u)==3u && !hw_isolated) {
+         unsigned owner=sprite_owner_fn(slot,ppu.oam+slot*4u,sprite_owner_user);
+-        if (owner<=2) cyc_sprite_capture.oam_owner[slot]=(uint8_t)owner;
++        if (owner<=CYC_SPRITE_OWNER_MAX) cyc_sprite_capture.oam_owner[slot]=(uint8_t)owner;
+     }
+ }
+ const uint8_t *cyc_render_sprite_pixels(void) { return cyc_sprite_enabled?cyc_sprite_capture.frame:NULL; }

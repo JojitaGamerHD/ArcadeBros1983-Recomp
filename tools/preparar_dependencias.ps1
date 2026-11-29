@@ -35,6 +35,10 @@ $interfazAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-in
 $interfazAndroidUI = Join-Path $proyecto 'patches\recomp-ui\arcade-android-interface.patch'
 $cadenciaAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-pacing.patch'
 $videoNativoAndroidMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-android-native60.patch'
+$fondoPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-background.patch'
+$mascaraPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-sprite-mask.patch'
+$bordesPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-outlines.patch'
+$bordesPcUI = Join-Path $proyecto 'patches\recomp-ui\arcade-pc-outlines.patch'
 
 function Verificar-Comando {
     param([string]$mensaje)
@@ -105,11 +109,13 @@ function Aplicar-ParchesMenu {
         [string]$rendimientoAndroid,
         [string]$interfazAndroid,
         [string]$cadenciaAndroid,
-        [string]$videoNativoAndroid
+        [string]$videoNativoAndroid,
+        [string]$bordesPc
     )
 
     # Las capas nuevas pueden cambiar el contexto de una capa anterior.
     # Comprobar primero la mas reciente evita intentar reaplicar la base.
+    if ($bordesPc -and (Probar-ParcheAplicado $carpeta $bordesPc)) { return }
     $capasAndroid = @(@($android, $pantallaAndroid, $rendimientoAndroid, $interfazAndroid, $cadenciaAndroid, $videoNativoAndroid) |
         Where-Object { $_ })
     for ($i = $capasAndroid.Count - 1; $i -ge 0; --$i) {
@@ -149,7 +155,8 @@ foreach ($parche in @($parcheMotor, $parcheUI, $menuMotor, $menuUI, $ajustesMoto
                      $gridMotor, $gridUI, $disenoMotor, $disenoUI, $filtrosMotor, $filtrosUI,
                      $androidMotor, $androidUI, $pantallaAndroidMotor, $pantallaAndroidUI,
                      $rendimientoAndroidMotor, $rendimientoAndroidUI, $interfazAndroidMotor, $interfazAndroidUI,
-                     $cadenciaAndroidMotor, $videoNativoAndroidMotor)) {
+                     $cadenciaAndroidMotor, $videoNativoAndroidMotor, $fondoPcMotor, $mascaraPcMotor,
+                     $bordesPcMotor, $bordesPcUI)) {
     if (!(Test-Path $parche -PathType Leaf)) {
         throw "No se encontro el parche: $parche"
     }
@@ -193,7 +200,11 @@ Aplicar-ParchesMenu $motor $parcheMotor $menuMotor $ajustesMotor $gridMotor 'NES
     (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1.patch'),
     (Join-Path $proyecto 'patches\nesrecomp\arcade-v0.9.patch')) -diseno $disenoMotor -filtros $filtrosMotor `
     -android $androidMotor -pantallaAndroid $pantallaAndroidMotor -rendimientoAndroid $rendimientoAndroidMotor `
-    -interfazAndroid $interfazAndroidMotor -cadenciaAndroid $cadenciaAndroidMotor -videoNativoAndroid $videoNativoAndroidMotor
+    -interfazAndroid $interfazAndroidMotor -cadenciaAndroid $cadenciaAndroidMotor -videoNativoAndroid $videoNativoAndroidMotor `
+    -bordesPc $bordesPcMotor
+Aplicar-Parche $motor $fondoPcMotor 'Cobertura de fondo en PC'
+Aplicar-Parche $motor $mascaraPcMotor 'Mascaras de sprites en PC'
+Aplicar-Parche $motor $bordesPcMotor 'Bordes del juego en PC'
 
 # 3. Preparar recomp-ui
 if (!(Test-Path (Join-Path $ui '.git'))) {
@@ -221,7 +232,8 @@ Aplicar-ParchesMenu $ui $parcheUI $menuUI $ajustesUI $gridUI 'recomp-ui' @(
     (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.1.patch'),
     (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.patch')) -diseno $disenoUI -filtros $filtrosUI `
     -android $androidUI -pantallaAndroid $pantallaAndroidUI -rendimientoAndroid $rendimientoAndroidUI `
-    -interfazAndroid $interfazAndroidUI
+    -interfazAndroid $interfazAndroidUI -bordesPc $bordesPcUI
+Aplicar-Parche $ui $bordesPcUI 'Menu de bordes del juego en PC'
 
 # 4. Compilar el recompilador de NES
 $carpetaBuild = Join-Path $motor 'build\recompiler'
