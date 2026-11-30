@@ -1,0 +1,193 @@
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -88,6 +88,7 @@
+ #include "arcade_grid.h"
+ #include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
++#include "arcade_language.h"
+ #ifdef __ANDROID__
+ #include "cyc_arcade_filter_mask.h"
+ #endif
+@@ -190,6 +191,13 @@
+         fprintf(stderr, "cannot write the settings file %s\n", s_set_path);
+ }
+ 
++#ifdef ARCADE_NATIVE_MENU
++void cyc_sdl_save_settings(void)
++{
++    save_settings();
++}
++#endif
++
+ /* A disk image, from the compiled program or the file itself. */
+ static bool looks_fds(const char *path)
+ {
+@@ -1459,7 +1467,8 @@
+         235, 235, 235
+     );
+ #ifdef __ANDROID__
+-    snprintf(linea, sizeof(linea), "CPU %.1f DIB %.1f SWAP %.1f PICO %.1f",
++    snprintf(linea, sizeof(linea), s_set.arcade_language == ARCADE_LANGUAGE_ENGLISH
++                ? "CPU %.1f DRAW %.1f SWAP %.1f PEAK %.1f" : "CPU %.1f DIB %.1f SWAP %.1f PICO %.1f",
+              s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms, s_arcade_peak_ms);
+     const int timing_x = (picture_w() - (int)strlen(linea) * 4) / 2;
+     if (timing_x >= 1 && picture_h() >= 16) {
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -4,6 +4,9 @@
+ #include "cyc_settings.h"
+ #include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
++#ifdef ARCADE_NATIVE_MENU
++#include "arcade_language.h"
++#endif
+ #ifdef ARCADE_PC_BACKGROUND
+ #include "arcade_frame.h"
+ #endif
+@@ -204,6 +207,14 @@
+             else if (eq_ci(key, "MusicVolume")) bad = !parse_int(val, &v) || (s->music_volume = clampi(v, 0, 100), 0);
+             break;
+         case SEC_LAUNCHER:
++#ifdef ARCADE_NATIVE_MENU
++            if (eq_ci(key, "Language")) {
++                if (eq_ci(val, "es")) s->arcade_language = ARCADE_LANGUAGE_SPANISH;
++                else if (eq_ci(val, "en")) s->arcade_language = ARCADE_LANGUAGE_ENGLISH;
++                else bad = true;
++                break;
++            }
++#endif
+             if (eq_ci(key, "SkipLauncher")) bad = !parse_int(val, &v) || (s->skip_launcher = v != 0, 0);
+             break;
+         case SEC_NETPLAY:
+@@ -303,6 +314,9 @@
+         fprintf(f, "Player%dSource = %d\nPlayer%dDevice = %s\nPlayer%dDeadzone = %d\n", p + 1, s->bind.source[p], p + 1,
+                 s->bind.device[p], p + 1, s->bind.deadzone[p]);
+     fprintf(f, "[Launcher]\nSkipLauncher = %d\n", s->skip_launcher);
++#ifdef ARCADE_NATIVE_MENU
++    fprintf(f, "Language = %s\n", s->arcade_language == ARCADE_LANGUAGE_ENGLISH ? "en" : "es");
++#endif
+     fprintf(f,"[Netplay]\nPlayerName = %s\n",s->netplay_player_name);
+     fprintf(f, "[Zapper]\nMouse = %d\nCrosshair = %d\n", s->zapper_mouse, s->zapper_crosshair);
+     fprintf(f, "[FDS]\n# on, off, or default (the game's own setting)\n");
+diff --git a/runner/cyc/cyc_settings.h b/runner/cyc/cyc_settings.h
+--- a/runner/cyc/cyc_settings.h
++++ b/runner/cyc/cyc_settings.h
+@@ -41,6 +41,7 @@
+     int  integer_scale;     /* bool */
+     int  linear_filter;     /* bool */
+     int  show_fps;          /* bool */
++    int  arcade_language;  /* 0: Spanish, 1: English */
+     int  frame_mode;        /* ArcadeFrameMode where the platform supports it */
+     uint32_t frame_rgb;     /* RGB24 */
+     int  visual_filter;     /* ARCADE_FILTER_* */
+diff --git a/runner/cyc/cyc_ui.h b/runner/cyc/cyc_ui.h
+--- a/runner/cyc/cyc_ui.h
++++ b/runner/cyc/cyc_ui.h
+@@ -66,6 +66,9 @@
+  * (cyc_session.h): the launcher's Mods screen, whose selection PLAY commits. */
+ int  cyc_ui_launcher(struct CycSettings *settings, const char *settings_path, const CycHostExtras *extras,
+                      const char **rom_path, bool fds, const CycFdsBiosLookup *bios, const void *mods);
++#ifdef ARCADE_NATIVE_MENU
++void cyc_sdl_save_settings(void);
++#endif
+ /* The launcher's BIOS verdict (recomp-ui GameInfo.bios_verify_for_rom), ctx
+  * the lookup above. */
+ struct RecompLauncherCBiosVerify;
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -8,6 +8,7 @@
+  */
+ #include "cyc_ui.h"
+ #ifdef ARCADE_NATIVE_MENU
++#include "arcade_language.h"
+ #include "native_menu.h"
+ #include "native_title_audio.h"
+ #endif
+@@ -69,6 +70,7 @@
+     io->integer_scale = s->integer_scale;
+     io->linear_filter = s->linear_filter;
+     /* ARCADE_OPTIONS_V070: shared with the in-game settings. */
++    io->arcade_language = s->arcade_language;
+     io->arcade_show_fps = s->show_fps;
+     io->arcade_display_aspect = s->display_aspect;
+     io->arcade_frame_mode = s->frame_mode;
+@@ -123,6 +125,7 @@
+     s->fullscreen = io->fullscreen < 0 ? 0 : io->fullscreen > 2 ? 2 : io->fullscreen;
+     s->integer_scale = io->integer_scale != 0;
+     s->linear_filter = io->linear_filter != 0;
++    s->arcade_language = io->arcade_language;
+     s->show_fps = io->arcade_show_fps != 0;
+     if (arcade_aspect_valid(io->arcade_display_aspect))
+         s->display_aspect = io->arcade_display_aspect;
+@@ -236,6 +239,14 @@
+     return out;
+ }
+ 
++#ifdef ARCADE_NATIVE_MENU
++static void arcade_save_language(void *context, int language)
++{
++    CycSettings *settings = context;
++    settings->arcade_language = language;
++    cyc_sdl_save_settings();
++}
++#endif
+ int cyc_ui_launcher(CycSettings *settings, const char *settings_path, const CycHostExtras *extras,
+                     const char **rom_path, bool fds, const CycFdsBiosLookup *bios, const void *mods)
+ {
+@@ -265,6 +276,10 @@
+     }
+ 
+     memset(&gi, 0, sizeof(gi));
++#ifdef ARCADE_NATIVE_MENU
++    gi.arcade_save_language = arcade_save_language;
++    gi.arcade_language_context = settings;
++#endif
+     launcher_profile_apply("nes", &gi);
+     if (cyc_native_display_name) snprintf(name, sizeof(name), "%s", cyc_native_display_name);
+     else if (cyc_native_program_name) snprintf(name, sizeof(name), "%s", cyc_native_program_name);
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -272,6 +272,8 @@
+ }
+ 
+ #ifdef ARCADE_NATIVE_MENU
++#include "arcade_language.h"
++
+ static const char *const s_source_keys[] = { "cyc.controls.source.1", "cyc.controls.source.2" };
+ static const char *const s_deadzone_keys[] = { "cyc.controls.deadzone.1", "cyc.controls.deadzone.2" };
+ 
+@@ -393,6 +395,10 @@
+ 
+     arcade_pause_append(extras_items, extras_count, "Colores", colors);
+     arcade_pause_back(colors);
++    const char *language = "Pausa/Opciones/Idioma";
++    add(ARCADE_LANGUAGE_KEY, language, "Idioma", NULL, RECOMP_RUNTIME_UI_CHOICE,
++        0, ARCADE_LANGUAGE_COUNT - 1, 1, arcade_language_names, ARCADE_LANGUAGE_COUNT, NULL);
++    arcade_pause_back(language);
+     arcade_pause_back("Pausa/Opciones");
+ }
+ #endif
+@@ -456,6 +462,7 @@
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_INTEGER_SCALE)) *out = s->integer_scale;
+     else if (is_key(it, RECOMP_RUNTIME_UI_KEY_LINEAR_FILTER)) *out = s->linear_filter;
+ #ifdef ARCADE_NATIVE_MENU
++    else if (is_key(it, ARCADE_LANGUAGE_KEY)) *out = s->arcade_language;
+     else if (is_key(it, ARCADE_ASPECT_KEY)) *out = s->display_aspect;
+     else if (is_key(it, "cyc.arcade.visual_filter")) *out = s->visual_filter;
+     else if (is_key(it, ARCADE_FILTER_INTENSITY_KEY)) {
+@@ -504,6 +511,11 @@
+     CycSettings *s = s_host.settings;
+     const CycHostExtras *x = s_host.extras;
+ #ifdef ARCADE_NATIVE_MENU
++    if (is_key(it, ARCADE_LANGUAGE_KEY)) {
++        if (!arcade_language_valid(v)) return 0;
++        s->arcade_language = v;
++        return 1;
++    }
+     int *control = arcade_control_setting(it);
+     if (control) {
+         if (v < it->minimum || v > it->maximum) return 0;

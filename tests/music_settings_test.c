@@ -1,6 +1,7 @@
 #include "cyc_settings.h"
 #include "cyc_arcade_filter.h"
 #include "arcade_frame.h"
+#include "arcade_language.h"
 #include "SDL_scancode.h"
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +11,7 @@ int main(void) {
     cyc_settings_default(&s);
     CHECK(s.music_enabled == 0 && s.music_volume == 35);
     CHECK(s.frame_mode == 0 && s.frame_rgb == 0xFFB02Bu);
+    CHECK(s.arcade_language == ARCADE_LANGUAGE_SPANISH);
     CHECK(s.visual_filter == 0 && s.grid_intensity == 35);
     CHECK(s.game_outlines == 0 && s.game_shadows == 0);
     CHECK(s.shadow_intensity == 60);
@@ -17,6 +19,7 @@ int main(void) {
     CHECK(s.scanline_intensity == 35 && s.crt_intensity == 35);
     s.music_enabled = 1; s.music_volume = 64;
     s.show_fps = 1; s.fps_target = 120;
+    s.arcade_language = ARCADE_LANGUAGE_ENGLISH;
     s.frame_mode = 1; s.frame_rgb = 0x123ABCu;
     s.visual_filter = ARCADE_FILTER_CRT; s.grid_intensity = 76;
     s.scanline_intensity = 20; s.crt_intensity = 55;
@@ -29,6 +32,7 @@ int main(void) {
     CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", stderr, NULL));
     CHECK(loaded.music_enabled == 1 && loaded.music_volume == 64);
     CHECK(loaded.show_fps == 1 && loaded.fps_target == 120);
+    CHECK(loaded.arcade_language == ARCADE_LANGUAGE_ENGLISH);
     CHECK(loaded.frame_mode == 1 && loaded.frame_rgb == 0x123ABCu);
     CHECK(loaded.visual_filter == ARCADE_FILTER_CRT && loaded.grid_intensity == 76);
     CHECK(loaded.scanline_intensity == 20 && loaded.crt_intensity == 55);
@@ -49,7 +53,7 @@ int main(void) {
           "ScanlineIntensity = -1\nCrtIntensity = 101\nGameOutlines = 2\n"
           "GameShadows = -1\n"
           "ShadowIntensity = 101\n"
-          "GameBackgroundColor = #12ZZ56\n", f); fclose(f);
+          "GameBackgroundColor = #12ZZ56\n[Launcher]\nLanguage = unknown\n", f); fclose(f);
     CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", NULL, NULL));
     CHECK(loaded.frame_mode == 1 && loaded.frame_rgb == 0x123ABCu);
     CHECK(loaded.visual_filter == ARCADE_FILTER_CRT && loaded.grid_intensity == 76);
@@ -57,12 +61,14 @@ int main(void) {
     CHECK(loaded.game_outlines == 1 && loaded.game_shadows == 1);
     CHECK(loaded.shadow_intensity == 75);
     CHECK(loaded.game_background_rgb == 0x264867u);
+    CHECK(loaded.arcade_language == ARCADE_LANGUAGE_ENGLISH);
     f = fopen("music-settings-test.ini", "wb"); CHECK(f);
     fputs("[Display]\nFrameMode = 0\nFrameColor = #000000\n"
           "VisualFilter = 1\nGridIntensity = 0\n", f); fclose(f);
     cyc_settings_default(&loaded);
     CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", stderr, NULL));
     CHECK(loaded.frame_mode == 0 && loaded.frame_rgb == 0);
+    CHECK(loaded.arcade_language == ARCADE_LANGUAGE_SPANISH);
     CHECK(loaded.visual_filter == ARCADE_FILTER_GRID && loaded.grid_intensity == 0);
     CHECK(loaded.scanline_intensity == 35 && loaded.crt_intensity == 35);
     CHECK(loaded.game_outlines == 0 && loaded.game_shadows == 0);

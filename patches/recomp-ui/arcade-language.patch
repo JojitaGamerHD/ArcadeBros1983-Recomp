@@ -1,0 +1,311 @@
+diff --git a/src/common/arcade_language.h b/src/common/arcade_language.h
+new file mode 100644
+--- /dev/null
++++ b/src/common/arcade_language.h
+@@ -0,0 +1,21 @@
++#ifndef ARCADE_LANGUAGE_H
++#define ARCADE_LANGUAGE_H
++
++enum {
++    ARCADE_LANGUAGE_SPANISH,
++    ARCADE_LANGUAGE_ENGLISH,
++    ARCADE_LANGUAGE_COUNT
++};
++
++#define ARCADE_LANGUAGE_KEY "cyc.arcade.language"
++
++static const char *const arcade_language_names[ARCADE_LANGUAGE_COUNT] = {
++    "Español", "English"
++};
++
++static inline int arcade_language_valid(int language)
++{
++    return language >= 0 && language < ARCADE_LANGUAGE_COUNT;
++}
++
++#endif
+diff --git a/src/common/backends/imgui/arcade_menu_canvas.h b/src/common/backends/imgui/arcade_menu_canvas.h
+--- a/src/common/backends/imgui/arcade_menu_canvas.h
++++ b/src/common/backends/imgui/arcade_menu_canvas.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "imgui.h"
++#include "arcade_language.h"
+ 
+ #include <algorithm>
+ #include <cfloat>
+@@ -17,11 +18,89 @@
+                 case 0x8d: case 0xad: text += 'I'; ++letter; continue;
+                 case 0x93: case 0xb3: text += 'O'; ++letter; continue;
+                 case 0x9a: case 0xba: text += 'U'; ++letter; continue;
++                case 0x91: case 0xb1: text += "\xC3\x91"; ++letter; continue;
+                 default: break;
+             }
+         }
+         text += static_cast<char>(*letter >= 'a' && *letter <= 'z' ? *letter - ('a' - 'A') : *letter);
+     }
++    return text;
++}
++
++inline std::string arcade_menu_text(int language, const char* label) {
++    std::string text = arcade_menu_letters(label);
++    if (language != ARCADE_LANGUAGE_ENGLISH) return text;
++    static constexpr const char* translations[][2] = {
++        {"1 JUGADOR", "1 PLAYER"}, {"2 JUGADORES", "2 PLAYERS"},
++        {"OPCIONES", "OPTIONS"}, {"CARGAR ROM", "LOAD ROM"},
++        {"SALIR", "EXIT"}, {"CREDITOS", "CREDITS"},
++        {"MODO ESTANDAR", "STANDARD MODE"}, {"MODO ARCADE", "ARCADE MODE"},
++        {"REANUDAR", "RESUME"}, {"CERRAR JUEGO", "QUIT GAME"},
++        {"VOLVER AL MENU", "BACK TO MENU"}, {"VOLVER", "BACK"},
++        {"VOLVER A OPCIONES", "BACK TO OPTIONS"},
++        {"CONTROLES", "CONTROLS"}, {"GRAFICOS", "GRAPHICS"},
++        {"COLORES", "COLORS"}, {"IDIOMA", "LANGUAGE"},
++        {"VOLUMEN", "VOLUME"}, {"MUSICA DE FONDO", "BACKGROUND MUSIC"},
++        {"VOLUMEN DE MUSICA", "MUSIC VOLUME"}, {"SI", "YES"},
++        {"MODO DE PANTALLA", "SCREEN MODE"}, {"COMPLETA", "FULLSCREEN"},
++        {"VENTANA", "WINDOW"}, {"PANTALLA COMPLETA", "FULLSCREEN"},
++        {"RELACION DE ASPECTO", "ASPECT RATIO"}, {"NATIVA", "NATIVE"},
++        {"NATIVO", "NATIVE"}, {"ESCALADO ENTERO", "INTEGER SCALE"},
++        {"MODO DE VISTA", "VIEW MODE"}, {"16:9 FIJO", "FIXED 16:9"},
++        {"ADAPTATIVO", "ADAPTIVE"},
++        {"MOSTRAR FPS", "SHOW FPS"}, {"LIMITE DE FPS", "FPS LIMIT"},
++        {"MARCO", "FRAME"}, {"DESACTIVADO", "OFF"}, {"ACTIVADO", "ON"},
++        {"CLASICO", "CLASSIC"}, {"GABINETE", "CABINET"},
++        {"PIXELADO", "PIXEL"}, {"METALICO", "METAL"},
++        {"COLOR MARCO", "FRAME COLOR"}, {"COLOR DEL MARCO", "FRAME COLOR"},
++        {"FILTRO VISUAL", "VISUAL FILTER"}, {"NINGUNO", "NONE"},
++        {"NITIDO", "SHARP"}, {"INTENSIDAD DE GRID", "GRID INTENSITY"},
++        {"INTENSIDAD LINEAS", "SCANLINE INTENSITY"}, {"INTENSIDAD CRT", "CRT INTENSITY"},
++        {"BORDES DEL JUEGO", "GAME OUTLINES"}, {"SOMBRAS DEL JUEGO", "GAME SHADOWS"},
++        {"NIVEL DE SOMBRAS", "SHADOW INTENSITY"}, {"COLOR DEL FONDO", "BACKGROUND COLOR"},
++        {"JUGADOR", "PLAYER"}, {"JUGADOR 1", "PLAYER 1"}, {"JUGADOR 2", "PLAYER 2"},
++        {"ENTRADA", "INPUT"}, {"DISPOSITIVO", "DEVICE"},
++        {"NINGUNA", "NONE"}, {"TECLADO", "KEYBOARD"}, {"MANDO", "GAMEPAD"},
++        {"SIN MANDO CONECTADO", "NO GAMEPAD CONNECTED"},
++        {"ZONA MUERTA", "DEAD ZONE"}, {"ZONA MUERTA (%)", "DEAD ZONE (%)"},
++        {"BOTONES DEL MANDO", "GAMEPAD BUTTONS"}, {"TECLAS DE JUEGO", "GAME KEYS"},
++        {"ATAJOS DEL SISTEMA", "SYSTEM SHORTCUTS"}, {"ACCION", "ACTION"},
++        {"ARRIBA", "UP"}, {"ABAJO", "DOWN"}, {"IZQ.", "LEFT"}, {"DER.", "RIGHT"},
++        {"INICIO", "START"}, {"SELEC.", "SELECT"},
++        {"RESTABLECER", "RESET"}, {"F2 / X: ASIGNAR TODOS", "F2 / X: MAP ALL"},
++        {"PULSA UN BOTON", "PRESS A BUTTON"}, {"PULSA UNA TECLA", "PRESS A KEY"},
++        {"CONFLICTO: ENTRADA YA ASIGNADA. BORRALA PRIMERO CON RETROCESO.",
++         "INPUT ALREADY ASSIGNED. CLEAR IT WITH BACKSPACE FIRST."},
++        {"VISTA PREVIA", "PREVIEW"}, {"TONO", "TONE"},
++        {"MATIZ", "HUE"}, {"SATURACION", "SATURATION"}, {"BRILLO", "BRIGHTNESS"},
++        {"COLORES CUSTOM", "CUSTOM COLORS"}, {"COLORES MARIO", "MARIO COLORS"},
++        {"COLORES LUIGI", "LUIGI COLORS"}, {"GUARDAR PRESET", "SAVE PRESET"},
++        {"CARGAR PRESET", "LOAD PRESET"}, {"RESTAURAR COLORES", "RESET COLORS"},
++        {"GUARDADO", "SAVED"},
++        {"PULSA DE NUEVO PARA CERRAR EL JUEGO", "PRESS AGAIN TO QUIT"},
++        {"PRESET VACIO: GUARDA COLORES EN ESTA RANURA PRIMERO.", "PRESET IS EMPTY"},
++        {"PORT DESARROLLADO POR", "PORT DEVELOPED BY"},
++        {"JUEGO ORIGINAL: MARIO BROS.", "ORIGINAL GAME: MARIO BROS."},
++        {"HERRAMIENTAS UTILIZADAS", "TOOLS USED"},
++        {"PROYECTO INDEPENDIENTE, NO", "INDEPENDENT PROJECT. NOT"},
++        {"AFILIADO A NINTENDO", "AFFILIATED WITH NINTENDO"},
++        {"NO SE PUDO INICIAR LA PARTIDA. REVISA LA ROM LOCAL.", "COULD NOT START THE GAME. CHECK YOUR ROM."},
++        {"USA CARGAR ROM DESDE EL MENU PRINCIPAL.", "CHOOSE LOAD ROM FROM THE MAIN MENU."},
++        {"ROM LOCAL PREPARADA.", "LOCAL ROM READY."},
++        {"NO SE PUDO ABRIR EL SELECTOR DE ROM.", "COULD NOT OPEN THE ROM PICKER."},
++        {"PON TU ROM EN /ROM/GAME.NES", "PLACE YOUR ROM IN /ROM/GAME.NES"},
++        {"LA ROM DE /ROM/GAME.NES NO ES COMPATIBLE.", "THE ROM IN /ROM/GAME.NES IS NOT SUPPORTED."},
++        {"PREPARACION CANCELADA.", "PREPARATION CANCELED."},
++        {"NO SE PUDO PREPARAR /ROM/GAME.NES.", "COULD NOT PREPARE /ROM/GAME.NES."}
++    };
++    const bool colon = !text.empty() && text.back() == ':';
++    if (colon) text.pop_back();
++    for (const auto& translation : translations) {
++        if (text != translation[0]) continue;
++        text = translation[1];
++        break;
++    }
++    if (colon) text += ':';
+     return text;
+ }
+ 
+@@ -47,6 +126,7 @@
+     float scale;
+     ImDrawList* draw;
+     ImFont* font;
++    int language = ARCADE_LANGUAGE_SPANISH;
+ 
+     static float fit(ImVec2 size) {
+         return std::min(size.x / width, size.y / height);
+@@ -82,7 +162,7 @@
+ 
+     float text(const char* label, float x, float y, ImU32 color = white,
+                float align = 0.5f, float size = body) const {
+-        const std::string letters = arcade_menu_letters(label);
++        const std::string letters = arcade_menu_text(language, label);
+         const float pixels = size * scale;
+         const ImVec2 bounds = font->CalcTextSizeA(pixels, FLT_MAX, 0, letters.c_str());
+         const ImVec2 anchor = point(x, y);
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -3213,7 +3213,7 @@
+         ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+             (canvas->cursor_width + canvas->cursor_gap + 8) * canvas->scale);
+         const ImVec2 pos = ImGui::GetCursorScreenPos();
+-        const std::string letters = arcade_menu_letters(label);
++        const std::string letters = arcade_menu_text(canvas->language, label);
+         const bool chosen = ImGui::Selectable(letters.c_str());
+         if (current) ImGui::SetItemDefaultFocus();
+         if (ImGui::IsItemFocused()) {
+@@ -14179,7 +14179,7 @@
+ 
+ constexpr ImU32 arcade_warm = IM_COL32(255, 170, 97, 255);
+ 
+-enum class ArcadeOptionsPage { Categories, Audio, Controls, Graphics, FrameColor, Bindings, Shortcuts, BackgroundColor };
++enum class ArcadeOptionsPage { Categories, Audio, Controls, Graphics, FrameColor, Bindings, Shortcuts, BackgroundColor, Language };
+ 
+ struct ArcadeTitleState {
+     // 0 is the main screen. 1 and 2 are player counts; 3 is credits.
+@@ -14354,7 +14354,9 @@
+ 
+ void draw_arcade_notice(const ArcadeTitleCanvas& canvas, const char* message) {
+     if (!message) return;
+-    const char* end = message + std::strlen(message);
++    const auto translated = arcade_menu_text(canvas.language, message);
++    message = translated.c_str();
++    const char* end = message + translated.size();
+     const float size = canvas.body * canvas.scale;
+     if (canvas.font->CalcTextSizeA(size, FLT_MAX, 0, message).x <= 890 * canvas.scale) {
+         canvas.text(message, canvas.middle, 862);
+@@ -14463,10 +14465,11 @@
+     draw_arcade_game_title(canvas);
+ 
+     static const char* const rows[] = {
+-        "AUDIO", "CONTROLES", "GRÁFICOS", "VOLVER AL MENÚ"
++        "AUDIO", "CONTROLES", "GRÁFICOS", "IDIOMA", "VOLVER AL MENÚ"
+     };
+     static const ArcadeOptionsPage pages[] = {
+-        ArcadeOptionsPage::Audio, ArcadeOptionsPage::Controls, ArcadeOptionsPage::Graphics
++        ArcadeOptionsPage::Audio, ArcadeOptionsPage::Controls, ArcadeOptionsPage::Graphics,
++        ArcadeOptionsPage::Language
+     };
+     ImGui::PushID("arcade_options");
+     const int activated = draw_arcade_menu_rows(canvas, rows, IM_ARRAYSIZE(rows),
+@@ -14532,7 +14535,9 @@
+             if (swatch_color) canvas.swatch(value_x + 12, y, swatch_color);
+         } else {
+             char line[128];
+-            std::snprintf(line, sizeof(line), "%s %s", label, value);
++            const auto title = arcade_menu_text(canvas.language, label);
++            const auto selected_value = arcade_menu_text(canvas.language, value);
++            std::snprintf(line, sizeof(line), "%s %s", title.c_str(), selected_value.c_str());
+             canvas.choice(line, canvas.middle, y, selected);
+         }
+         return enabled ? (adjustable ? change(activated) : int(activated)) : 0;
+@@ -14793,7 +14798,7 @@
+ }
+ 
+ void draw_arcade_bindings(LauncherModel* m, ArcadeOptionsRows& rows) {
+-    static const char* const names[] = {"UP:", "DOWN:", "LEFT:", "RIGHT:", "A:", "B:", "START:", "SELECT:"};
++    static const char* const names[] = {"ARRIBA:", "ABAJO:", "IZQ.:", "DER.:", "A:", "B:", "INICIO:", "SELEC.:"};
+     static const int order[4][2] = {{0, 2}, {1, 3}, {4, 6}, {5, 7}};
+     static const int capture_order[] = {0, 1, 4, 5, 2, 3, 6, 7};
+     const int player = m->cfg_player;
+@@ -14919,6 +14924,17 @@
+         case ArcadeOptionsPage::Bindings: draw_arcade_bindings(m, rows); last = 5; break;
+         case ArcadeOptionsPage::Shortcuts:
+             draw_arcade_shortcuts(m, rows); last = 4; extra_gap = canvas.gap; break;
++        case ArcadeOptionsPage::Language: {
++            int& language = m->s.arcade_language;
++            if (!arcade_language_valid(language)) language = ARCADE_LANGUAGE_SPANISH;
++            if (rows.value("IDIOMA:", arcade_language_names[language], arcade_first_row)) {
++                language = (language + 1) % ARCADE_LANGUAGE_COUNT;
++                if (m->arcade_save_language)
++                    m->arcade_save_language(m->arcade_language_context, language);
++            }
++            last = 1;
++            break;
++        }
+         case ArcadeOptionsPage::Categories: break;
+     }
+     const char* back_label = page == ArcadeOptionsPage::Audio || page == ArcadeOptionsPage::Controls
+@@ -14979,8 +14995,9 @@
+         ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+     ImGui::PopStyleVar();
+-    const auto canvas = ArcadeTitleCanvas::inside(origin, size, ImGui::GetWindowDrawList(),
++    auto canvas = ArcadeTitleCanvas::inside(origin, size, ImGui::GetWindowDrawList(),
+         g_arcade_title_font ? g_arcade_title_font : ImGui::GetFont());
++    canvas.language = m->s.arcade_language;
+     if (title_screen) draw_arcade_title_screen(m, title, canvas);
+     else if (categories) draw_arcade_options_categories(m, title, canvas);
+     else draw_arcade_options_detail(m, title, canvas);
+diff --git a/src/common/backends/imgui/runtime_ui_imgui.cpp b/src/common/backends/imgui/runtime_ui_imgui.cpp
+--- a/src/common/backends/imgui/runtime_ui_imgui.cpp
++++ b/src/common/backends/imgui/runtime_ui_imgui.cpp
+@@ -749,6 +749,13 @@
+     }
+     auto canvas = ArcadeMenuCanvas::inside(viewport_origin, viewport_size, nullptr, arcade_pause_font());
+     if (canvas.scale <= 0) return;
++    for (size_t i = 0; i < ui->config.item_count; ++i) {
++        const auto* item = &ui->config.items[i];
++        if (pause_key(item, ARCADE_LANGUAGE_KEY)) {
++            recomp_runtime_ui_current_value(ui, item, &canvas.language);
++            break;
++        }
++    }
+     theme.background = theme.panel = lng_rgba(0, 0, 0, 1);
+     theme.text = theme.border = lng_rgba(1, 1, 1, 1);
+     theme.accent = theme.accent2 = theme.text;
+@@ -807,7 +814,9 @@
+                     canvas.text(value, canvas.graphics_value_x, y, canvas.white, 1);
+                     if (swatch) canvas.swatch(canvas.graphics_value_x + 12, y, swatch);
+                 } else {
+-                    std::snprintf(name, sizeof(name), "%s: %s", label, value);
++                    const auto title = arcade_menu_text(canvas.language, label);
++                    const auto setting = arcade_menu_text(canvas.language, value);
++                    std::snprintf(name, sizeof(name), "%s: %s", title.c_str(), setting.c_str());
+                     canvas.choice(name, canvas.middle, y, selected);
+                 }
+             } else {
+diff --git a/src/common/launcher_model.c b/src/common/launcher_model.c
+--- a/src/common/launcher_model.c
++++ b/src/common/launcher_model.c
+@@ -437,6 +437,8 @@
+         m->has_vsync            = game->has_vsync != 0;
+         m->has_arcade_settings  = game->has_arcade_settings != 0;
+         m->arcade_menu_action = game->arcade_menu_action;
++        m->arcade_save_language = game->arcade_save_language;
++        m->arcade_language_context = game->arcade_language_context;
+         m->arcade_rom_ready = game->arcade_rom_ready != 0;
+         m->arcade_menu_attract = game->arcade_menu_attract;
+         m->arcade_menu_dismiss_demo = game->arcade_menu_dismiss_demo;
+diff --git a/src/common/launcher_model.h b/src/common/launcher_model.h
+--- a/src/common/launcher_model.h
++++ b/src/common/launcher_model.h
+@@ -485,6 +485,8 @@
+     bool     has_vsync;
+     bool     has_arcade_settings;
+     int      (*arcade_menu_action)(int action);
++    void     (*arcade_save_language)(void* context, int language);
++    void*     arcade_language_context;
+     bool     arcade_rom_ready;
+     const uint32_t *(*arcade_menu_attract)(int enabled, int volume, int show_demo);
+     void     (*arcade_menu_dismiss_demo)(void);
+diff --git a/src/recomp_launcher.h b/src/recomp_launcher.h
+--- a/src/recomp_launcher.h
++++ b/src/recomp_launcher.h
+@@ -1581,6 +1581,7 @@
+     int  arcade_music_enabled;
+     int  arcade_music_volume;
+     /* Bezel used for the space outside the game picture. */
++    int  arcade_language;       /* Arcade language choice */
+     int  arcade_frame_mode;     /* ArcadeFrameMode */
+     uint32_t arcade_frame_rgb;  /* RGB24 */
+     int  arcade_visual_filter;  /* 0 off, 1 Grid, 2 Scanlines, 3 CRT, 4 sharp */
+@@ -2437,6 +2438,8 @@
+      * Positive means ready, 0 missing, -1 general error. For a local ROM load,
+      * -2 means incompatible and -3 means preparation was cancelled. */
+     int                (*arcade_menu_action)(int action);
++    void               (*arcade_save_language)(void* context, int language);
++    void*                arcade_language_context;
+     int                arcade_rom_ready;
+     /* Optional local attract mode; non-null frame is 256 × 240 ARGB8888. */
+     const uint32_t    *(*arcade_menu_attract)(int enabled, int volume, int show_demo);

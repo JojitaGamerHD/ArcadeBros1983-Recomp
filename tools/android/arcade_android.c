@@ -8,6 +8,8 @@
 #include "native_mode.h"
 #include "native_title_audio.h"
 #include "android_display.h"
+#include "arcade_language.h"
+#include "cyc_settings.h"
 
 static const char rom_file[] = "game.nes";
 static SDL_Window *window;
@@ -46,8 +48,14 @@ static bool request_rom(void)
     jobject activity = SDL_AndroidGetActivity();
     if (!activity) return false;
     jclass type = (*env)->GetObjectClass(env, activity);
-    jmethodID method = type ? (*env)->GetMethodID(env, type, "chooseRom", "()V") : NULL;
-    if (method) (*env)->CallVoidMethod(env, activity, method);
+    jmethodID method = type ? (*env)->GetMethodID(env, type, "chooseRom", "(Z)V") : NULL;
+    if (method) {
+        CycSettings settings;
+        cyc_settings_default(&settings);
+        cyc_settings_load(&settings, "config.ini", NULL, NULL);
+        const jboolean english = settings.arcade_language == ARCADE_LANGUAGE_ENGLISH ? JNI_TRUE : JNI_FALSE;
+        (*env)->CallVoidMethod(env, activity, method, english);
+    }
     const bool error = (*env)->ExceptionCheck(env) != JNI_FALSE;
     if (error) (*env)->ExceptionClear(env);
     if (type) (*env)->DeleteLocalRef(env, type);

@@ -114,8 +114,11 @@ public final class ArcadeActivity extends SDLActivity {
     }
 
     // Called from the SDL thread when the player chooses Cargar ROM.
-    public void chooseRom() {
+    private boolean romPickerEnglish;
+
+    public void chooseRom(boolean english) {
         runOnUiThread(() -> {
+            romPickerEnglish = english;
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             picker.addCategory(Intent.CATEGORY_OPENABLE);
             picker.setType("*/*");
@@ -123,7 +126,8 @@ public final class ArcadeActivity extends SDLActivity {
                 startActivityForResult(picker, ROM_REQUEST);
             } catch (ActivityNotFoundException error) {
                 Log.w(TAG, "Selector de archivos no disponible.", error);
-                Toast.makeText(this, "No se pudo abrir el selector de archivos.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, english ? "Could not open the file picker."
+                        : "No se pudo abrir el selector de archivos.", Toast.LENGTH_LONG).show();
             }
         });
     }
@@ -132,22 +136,26 @@ public final class ArcadeActivity extends SDLActivity {
     protected void onActivityResult(int request, int result, Intent intent) {
         super.onActivityResult(request, result, intent);
         if (request != ROM_REQUEST || result != RESULT_OK || intent == null || intent.getData() == null) return;
+        final boolean english = romPickerEnglish;
         Thread worker = new Thread(() -> {
             String notice;
             try (InputStream stream = getContentResolver().openInputStream(intent.getData())) {
                 byte[] data = readRom(stream);
                 if (data == null) {
-                    notice = "La ROM no coincide con la revisión compatible.";
+                    notice = english ? "This ROM is not the supported revision."
+                            : "La ROM no coincide con la revisión compatible.";
                 } else {
                     try (InputStream rom = new ByteArrayInputStream(data)) {
                         replace(new File(getFilesDir(), "game.nes").toPath(), rom);
                     }
-                    notice = "ROM cargada. Elige 1 jugador o 2 jugadores.";
+                    notice = english ? "ROM loaded. Choose 1 player or 2 players."
+                            : "ROM cargada. Elige 1 jugador o 2 jugadores.";
                     Log.i(TAG, "ROM compatible importada.");
                 }
             } catch (IOException | NoSuchAlgorithmException | SecurityException error) {
                 Log.e(TAG, "No se pudo cargar la ROM.", error);
-                notice = "No se pudo abrir el archivo seleccionado.";
+                notice = english ? "Could not open the selected file."
+                        : "No se pudo abrir el archivo seleccionado.";
             }
             final String message = notice;
             runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
