@@ -1,6 +1,6 @@
 # Arcade Bros 1983 Recomp para Android
 
-La prueba `1.0.5-android.6` usa la interfaz de la v1.0.5 en horizontal con controles físicos. Conserva el marco, los filtros y la música de fondo con su volumen. Android maneja el modo de pantalla completa.
+La versión `1.0.9-android.1` funciona en horizontal con controles físicos. Incluye los marcos Gabinete, Pixelado y Metálico, los bordes, las sombras y el color del fondo. En **Opciones → Idioma** puedes elegir **Español** o **English** desde el menú principal o la pausa. El cambio se aplica al momento y queda guardado. [APK ARM64 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.9)
 
 ## Probar en la RG406V o un teléfono ARM64
 
@@ -10,7 +10,7 @@ La prueba `1.0.5-android.6` usa la interfaz de la v1.0.5 en horizontal con contr
 
 Usa la cruceta para navegar, el botón inferior para confirmar o saltar, y **R1** para abrir la pausa. Conecta un mando físico en el teléfono. Puedes cambiar las asignaciones en **Opciones → Controles**. La app guarda la ROM importada y los ajustes en su almacenamiento privado. Desde pausa puedes volver al menú. Usa los controles del sistema Android para salir de la app.
 
-Puedes instalar la actualización encima de una prueba con la misma firma. En **Opciones → Gráficos → Relación de aspecto** elige **Nativa**, **1:1**, **4:3** o **16:9**. El menú y la partida usan las mismas dimensiones de marco. El cambio queda guardado y también está disponible en pausa. El escalado entero conserva un múltiplo entero en altura cuando cabe.
+Puedes instalar el APK encima de la versión `1.0.5-android.6` publicada en GitHub y conservar los ajustes. En **Opciones → Gráficos → Relación de aspecto** elige **Nativa**, **1:1**, **4:3** o **16:9**. El menú y la partida usan las mismas dimensiones de marco. El cambio queda guardado y también está disponible en pausa. El escalado entero conserva un múltiplo entero en altura cuando cabe.
 
 En **Límite de FPS** elige **60** o **120**. El modo de 60 usa los cuadros nativos de 256×240 y aplica los colores de los personajes directamente. A 120 la app solicita esa frecuencia a Android y presenta cuadros intermedios cuando la pantalla admite la frecuencia y queda tiempo para dibujarlos. **Mostrar FPS** indica el ritmo de la NES y los cuadros presentados, junto con el tiempo medio en milisegundos de CPU, dibujo y presentación (SWAP). **PICO** indica el mayor tiempo de trabajo dedicado a un cuadro de la NES en el último intervalo de medición. La versión ARM64 usa la ruta de vídeo de NESRecomp con NEON y presenta con OpenGL ES.
 

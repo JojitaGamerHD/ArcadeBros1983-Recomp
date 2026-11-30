@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.jojitagamerhd.arcadebros1983"
-    android:versionCode="10506"
-    android:versionName="1.0.5-android.6">
+    android:versionCode="10901"
+    android:versionName="1.0.9-android.1">
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application

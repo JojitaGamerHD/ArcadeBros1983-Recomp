@@ -1,13 +1,13 @@
 # Arcade Bros 1983 Recomp
 
-**Port no oficial de Mario Bros. (NES) para Windows x64 mediante recompilación estática local con NESRecomp.**
+**Port no oficial de Mario Bros. (NES) para Windows x64 y Android ARM64 mediante recompilación estática con NESRecomp.**
 
 [![Estado](https://img.shields.io/badge/estado-Completo-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
-[![Plataforma](https://img.shields.io/badge/plataforma-Windows%20x64-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
+[![Plataformas](https://img.shields.io/badge/plataformas-Windows%20x64%20%7C%20Android%20ARM64-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 
-**Windows x64 v1.0.8** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.8/ArcadeBros1983-Recomp-v1.0.8-Windows-x64.zip)
+**Windows x64 v1.0.9** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.9/ArcadeBros1983-Recomp-v1.0.9-Windows-x64.zip)
 
-**Android ARM64 1.0.5-android.6** · [Descargar APK](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.5/ArcadeBros1983-Recomp-1.0.5-android.6-arm64-v8a.apk) · [Guía de instalación y compilación](tools/android/README.md)
+**Android ARM64 1.0.9-android.1** · [Descargar APK](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.9/ArcadeBros1983-Recomp-1.0.9-android.1-arm64-v8a.apk) · [Guía de instalación y compilación](tools/android/README.md)
 
 El menú principal se abre con
 `Bin/ArcadeNativeHost.exe` antes de importar la ROM. El menú reúne los
@@ -21,7 +21,7 @@ sin fines comerciales y sin afiliación con Nintendo.
 
 ## Descargar y jugar
 
-Descarga `ArcadeBros1983-Recomp-v1.0.8-Windows-x64.zip`. [Release v1.0.8 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.8)
+Descarga `ArcadeBros1983-Recomp-v1.0.9-Windows-x64.zip`. [Release v1.0.9 y archivos SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.9)
 
 1. Extrae el ZIP completo en una carpeta con permiso de escritura.
 2. Guarda tu ROM compatible de Mario Bros. (NES) como `rom/game.nes` en la
@@ -44,11 +44,16 @@ Al cargar la ROM se verifica su contenido. En aperturas posteriores se puede
 reutilizar el módulo preparado. El proyecto no proporciona archivos ni enlaces
 de descarga de ROMs.
 
-La release incluye un archivo `.zip.sha256` y el paquete lleva
+El ZIP y el APK tienen su archivo `.sha256`. El ZIP también lleva
 `MANIFIESTO-SHA256.txt`, con las huellas de sus archivos originales.
 
 Para actualizar, cierra el programa, extrae el ZIP en una carpeta nueva y
 copia `Datos` y tu archivo `rom/game.nes` de la instalación anterior.
+
+## Cambios de v1.0.9
+
+- **Opciones → Idioma** permite elegir **Español** o **English** en el menú principal y en pausa, tanto en Windows como en Android. El cambio se aplica al instante y queda guardado.
+- Android incorpora los marcos **Gabinete**, **Pixelado** y **Metálico**, además de bordes, sombras ajustables y color de fondo. Los marcos siguen la relación de aspecto elegida en el menú y durante la partida.
 
 ## Cambios de v1.0.8 para Windows
 

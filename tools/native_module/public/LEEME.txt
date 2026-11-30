@@ -28,6 +28,8 @@ Feature Pack para esta aplicación.
 Controlador gráfico con OpenGL 3.3 para el menú principal.
 Navega por el menú con las flechas o la cruceta, confirma con Enter o A
 y vuelve con Esc o B. Una flecha indica qué opción está seleccionada.
+En Opciones > Idioma puedes elegir Español o English. El cambio se aplica
+al instante desde el menú principal o la pausa y queda guardado.
 En Opciones > Controles, elige el jugador para configurar el teclado
 y los mandos antes de importar la ROM.
 Esc abre el cuadro de pausa sobre la partida. Desde allí puedes reanudar,
