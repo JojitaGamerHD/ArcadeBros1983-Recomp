@@ -8,12 +8,10 @@
 namespace {
 constexpr int W = ARCADE_SMOOTH_WIDTH;
 constexpr int H = ARCADE_SMOOTH_HEIGHT;
-constexpr int S = ARCADE_SMOOTH_SCALE;
-constexpr int SW = W * S;
-constexpr int SH = H * S;
 constexpr unsigned G = ARCADE_SMOOTH_GROUPS;
-std::array<uint32_t, SW * SH> canvas;
-std::array<uint8_t, SW * SH> occupied;
+constexpr int MaxSamples = W * H * 9;
+std::array<uint32_t, MaxSamples> canvas;
+std::array<uint8_t, MaxSamples> occupied;
 constexpr uint8_t hidden_sprite = 255;
 
 unsigned group_of(const ArcadeSmoothFrame &f, unsigned slot) {
@@ -32,19 +30,16 @@ int wrap_delta(int delta) {
     return delta;
 }
 
+template<int Scale>
 int wrap_origin(int x) {
-    x %= SW;
-    return x < 0 ? x + SW : x;
-}
-
-void paint_sample(int x, int y, int step, uint32_t color) {
-    for (int row = 0; row < step; ++row)
-        std::fill_n(canvas.data() + (y + row) * SW + x, step, color);
+    constexpr int width = W * Scale;
+    x %= width;
+    return x < 0 ? x + width : x;
 }
 
 #ifdef ARCADE_PC_BACKGROUND
 using SpriteOrder = std::array<unsigned, 64>;
-std::array<uint8_t, SW * SH> sprite_outline;
+std::array<uint8_t, MaxSamples> sprite_outline;
 
 SpriteOrder sprite_order(const uint8_t groups[64]) {
     SpriteOrder order;
@@ -118,19 +113,22 @@ void protect_sprite_interior(const uint8_t *sprites, uint8_t *holes,
     }
 }
 
+template<int S>
 void draw_backdrop_holes(const ArcadeSmoothFrame &frame, const int dx[G + 1],
                          const int dy[G + 1], int subframe) {
+    constexpr int SW = W * S;
+    constexpr int SH = H * S;
     if (!frame.backdrop || !frame.backdrop_sprite_holes) return;
     for (int at = 0; at < W * H; ++at) {
         const unsigned group = frame.backdrop_sprite_holes[at];
         if (!group) continue;
-        const int x6 = wrap_origin((at % W) * S + dx[group] * subframe);
-        const int y6 = (at / W) * S + dy[group] * subframe;
+        const int left = wrap_origin<S>((at % W) * S + dx[group] * subframe);
+        const int top = (at / W) * S + dy[group] * subframe;
         for (int sy = 0; sy < S; ++sy) {
-            const int y = y6 + sy;
+            const int y = top + sy;
             if (y < 0 || y >= SH || !(frame.mask[y / S] & 8)) continue;
             for (int sx = 0; sx < S; ++sx) {
-                const int x = x6 + sx;
+                const int x = left + sx;
                 if (x >= SW || (x < 8 * S && !(frame.mask[y / S] & 4))) continue;
                 const int bg = (y / S) * W + x / S;
                 if (!hud_coverage(frame, bg)) canvas[y * SW + x] = frame.background[bg];
@@ -139,18 +137,21 @@ void draw_backdrop_holes(const ArcadeSmoothFrame &frame, const int dx[G + 1],
     }
 }
 
-void draw_sprite_outline(const ArcadeSmoothFrame &frame, int x, int y, int step,
+template<int S>
+void draw_sprite_outline(const ArcadeSmoothFrame &frame, int x, int y,
                          unsigned group, const SpriteOrder &order) {
-    const int right = std::min(x + S, SW - step);
-    const int bottom = std::min(y + S, SH - step);
-    for (int yy = std::max(0, y - S); yy <= bottom; yy += step) {
+    constexpr int SW = W * S;
+    constexpr int SH = H * S;
+    const int right = std::min(x + S, SW - 1);
+    const int bottom = std::min(y + S, SH - 1);
+    for (int yy = std::max(0, y - S); yy <= bottom; ++yy) {
         const uint8_t mask = frame.mask[yy / S];
         if ((mask & 0x18) != 0x18) continue;
         const int left = std::max((mask & 4) ? 0 : 8 * S, x - S);
-        for (int xx = left; xx <= right; xx += step) {
+        for (int xx = left; xx <= right; ++xx) {
             const int bg = (yy / S) * W + xx / S;
             if (hud_coverage(frame, bg)) continue;
-            const int pixel = (yy / step) * (SW / step) + xx / step;
+            const int pixel = yy * SW + xx;
             uint8_t &outline = sprite_outline[pixel];
             if (outline && !outline_in_front(group, outline - 1, order)) continue;
             const uint8_t sprite = occupied[pixel];
@@ -159,7 +160,7 @@ void draw_sprite_outline(const ArcadeSmoothFrame &frame, int x, int y, int step,
 
             outline = uint8_t(group + 1);
             if (visible || !frame.bg_opaque[bg] || (frame.backdrop_terrain && frame.backdrop_terrain[bg]))
-                paint_sample(xx, yy, step, 0xff000000u);
+                canvas[pixel] = 0xff000000u;
         }
     }
 }
@@ -172,16 +173,19 @@ void row_visibility(const ArcadeSmoothFrame &f, uint16_t rows[64]) {
     std::memset(rows, 0, sizeof(uint16_t) * 64);
     for (int y = 0; y < H; ++y) {
         unsigned selected = 0;
+        const int height = f.sprite16[y] ? 16 : 8;
         for (unsigned slot = 0; slot < 64; ++slot) {
             const int top = int(f.oam[slot * 4]) + 1;
-            const int height = f.sprite16[y] ? 16 : 8;
             if (y < top || y >= top + height) continue;
-            if (++selected <= 8) rows[slot] |= uint16_t(1u << (y - top));
+            rows[slot] |= uint16_t(1u << (y - top));
+            if (++selected == 8) break;
         }
     }
 }
 
+template<int S>
 void enlarge(const uint32_t *native, const ArcadeSmoothFrame &frame) {
+    constexpr int SW = W * S;
     for (int y = 0; y < H; ++y) {
         uint32_t *first = canvas.data() + (y * S) * SW;
 #ifdef ARCADE_PC_BACKGROUND
@@ -226,15 +230,14 @@ bool displacement(const ArcadeSmoothFrame &from, const ArcadeSmoothFrame &to,
     return true;
 }
 
+template<int S>
 void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
-    const int dy[G + 1], unsigned numerator, unsigned denominator) {
+    const int dy[G + 1], unsigned numerator) {
+    constexpr int SW = W * S;
+    constexpr int SH = H * S;
+    constexpr int samples = SW * SH;
     uint16_t rows[64];
     row_visibility(f, rows);
-    /* Position shifts and clipping land on this grid. All pixels within
-     * one sample have the same OAM winner and background coverage. */
-    const int step = S / int(denominator);
-    const int pitch = SW / step;
-    const int samples = pitch * (SH / step);
     std::fill_n(occupied.data(), samples, uint8_t(0));
 #ifdef ARCADE_PC_BACKGROUND
     SpriteOrder order{};
@@ -248,10 +251,10 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
         const int top = int(sprite[0]) + 1;
         if (top >= H) continue;
         const unsigned group = group_of(f, slot);
-        const int shift_x = dx[group] * int(numerator) * step;
-        const int shift_y = dy[group] * int(numerator) * step;
-        const int left6 = wrap_origin(int(sprite[3]) * S + shift_x);
-        const int top6 = top * S + shift_y;
+        const int shift_x = dx[group] * int(numerator);
+        const int shift_y = dy[group] * int(numerator);
+        const int left = wrap_origin<S>(int(sprite[3]) * S + shift_x);
+        const int shifted_top = top * S + shift_y;
         const uint8_t attr = sprite[2];
         for (int row = 0; row < 16; ++row) {
             const int source_y = top + row;
@@ -279,15 +282,15 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
                     (f.color_enabled & (1u << (group - 1)));
                 const uint32_t argb = custom ? f.player_colors[group - 1][color - 1] :
                     f.palette[16u + unsigned(attr & 3u) * 4u + color];
-                const int x6 = left6 + column * S;
-                const int y6 = top6 + row * S;
-                for (int sy = 0; sy < S; sy += step) {
-                    const int y = y6 + sy;
+                const int sprite_x = left + column * S;
+                const int sprite_y = shifted_top + row * S;
+                for (int sy = 0; sy < S; ++sy) {
+                    const int y = sprite_y + sy;
                     if (y < 0 || y >= SH) continue;
-                    for (int sx = 0; sx < S; sx += step) {
-                        const int x = x6 + sx;
+                    for (int sx = 0; sx < S; ++sx) {
+                        const int x = sprite_x + sx;
                         if (x < 0 || x >= SW || (x < 8 * S && !(mask & 0x04))) continue;
-                        const int pixel = (y / step) * pitch + x / step;
+                        const int pixel = y * SW + x;
                         uint8_t &sample = occupied[pixel];
                         if (sample) continue;
                         /* A front OAM sprite wins sprite arbitration even
@@ -310,15 +313,34 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
                             outline_in_front(sprite_outline[pixel] - 1, group, order))
                             painted = 0xff000000u;
 #endif
-                        paint_sample(x, y, step, painted);
+                        canvas[pixel] = painted;
 #ifdef ARCADE_PC_BACKGROUND
-                        if (f.backdrop) draw_sprite_outline(f, x, y, step, group, order);
+                        if (f.backdrop) draw_sprite_outline<S>(f, x, y, group, order);
 #endif
                     }
                 }
             }
         }
     }
+}
+
+template<int S>
+const uint32_t *render_pair(const ArcadeSmoothFrame &from, const int dx[G + 1],
+                            const int dy[G + 1], unsigned numerator, int *width, int *height) {
+    *width = W * S;
+    *height = H * S;
+    if (!numerator && from.native_valid && !from.color_enabled
+#ifdef ARCADE_PC_BACKGROUND
+        && !from.backdrop
+#endif
+    ) return from.native;
+
+    enlarge<S>(from.background, from);
+#ifdef ARCADE_PC_BACKGROUND
+    draw_backdrop_holes<S>(from, dx, dy, int(numerator));
+#endif
+    draw_sprites<S>(from, dx, dy, numerator);
+    return canvas.data();
 }
 } // namespace
 
@@ -370,24 +392,13 @@ extern "C" const uint32_t *arcade_smooth_render_pair(const ArcadeSmoothFrame *fr
     if (height) *height = 0;
     if (!from || !to || !width || !height || !from->eligible || !to->eligible ||
         from->scene != to->scene || !denominator || numerator > denominator ||
-        denominator > unsigned(S) || S % denominator != 0) return nullptr;
+        denominator > 3) return nullptr;
     int dx[G + 1] = {};
     int dy[G + 1] = {};
     if (!displacement(*from, *to, dx, dy)) return nullptr;
-    if (!numerator && from->native_valid && !from->color_enabled
-#ifdef ARCADE_PC_BACKGROUND
-        && !from->backdrop
-#endif
-    ) {
-        enlarge(from->native, *from);
-    } else {
-        enlarge(from->background, *from);
-#ifdef ARCADE_PC_BACKGROUND
-        draw_backdrop_holes(*from, dx, dy, int(numerator) * (S / int(denominator)));
-#endif
-        draw_sprites(*from, dx, dy, numerator, denominator);
-    }
-    *width = SW;
-    *height = SH;
-    return canvas.data();
+    if (!numerator || denominator == 1)
+        return render_pair<1>(*from, dx, dy, numerator, width, height);
+    if (denominator == 2)
+        return render_pair<2>(*from, dx, dy, numerator, width, height);
+    return render_pair<3>(*from, dx, dy, numerator, width, height);
 }

@@ -58,6 +58,13 @@ foreach ($case in @(
     Aplicar-Parche $fixture $bordes $case[0]
     Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas -bordesPc $bordes
     Aplicar-Parche $fixture $bordes $case[0]
+    if ($case[0] -eq 'engine') {
+        $rendimientoPc = Join-Path $patchRoot 'arcade-pc-performance.patch'
+        Aplicar-Parche $fixture $rendimientoPc $case[0]
+        Aplicar-Parche $fixture $rendimientoPc $case[0]
+        git -C $fixture apply --reverse $rendimientoPc
+        Verificar-Comando 'Fallo la actualizacion de rendimiento desde los bordes en PC.'
+    }
     git -C $fixture apply --reverse $bordes
     Verificar-Comando 'Fallo la aplicacion o la idempotencia de bordes del juego.'
     if ($case[0] -eq 'engine') {

@@ -39,6 +39,7 @@ $fondoPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-background.patc
 $mascaraPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-sprite-mask.patch'
 $bordesPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-outlines.patch'
 $bordesPcUI = Join-Path $proyecto 'patches\recomp-ui\arcade-pc-outlines.patch'
+$rendimientoPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-performance.patch'
 
 function Verificar-Comando {
     param([string]$mensaje)
@@ -156,7 +157,7 @@ foreach ($parche in @($parcheMotor, $parcheUI, $menuMotor, $menuUI, $ajustesMoto
                      $androidMotor, $androidUI, $pantallaAndroidMotor, $pantallaAndroidUI,
                      $rendimientoAndroidMotor, $rendimientoAndroidUI, $interfazAndroidMotor, $interfazAndroidUI,
                      $cadenciaAndroidMotor, $videoNativoAndroidMotor, $fondoPcMotor, $mascaraPcMotor,
-                     $bordesPcMotor, $bordesPcUI)) {
+                     $bordesPcMotor, $bordesPcUI, $rendimientoPcMotor)) {
     if (!(Test-Path $parche -PathType Leaf)) {
         throw "No se encontro el parche: $parche"
     }
@@ -194,17 +195,22 @@ if ($actualMotor -ne $revisionMotor) {
     throw 'NESRecomp tiene una revision diferente. No se modificara automaticamente.'
 }
 
-Aplicar-ParchesMenu $motor $parcheMotor $menuMotor $ajustesMotor $gridMotor 'NESRecomp' @(
-    (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1-editor.patch'),
-    (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1-colores.patch'),
-    (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1.patch'),
-    (Join-Path $proyecto 'patches\nesrecomp\arcade-v0.9.patch')) -diseno $disenoMotor -filtros $filtrosMotor `
-    -android $androidMotor -pantallaAndroid $pantallaAndroidMotor -rendimientoAndroid $rendimientoAndroidMotor `
-    -interfazAndroid $interfazAndroidMotor -cadenciaAndroid $cadenciaAndroidMotor -videoNativoAndroid $videoNativoAndroidMotor `
-    -bordesPc $bordesPcMotor
-Aplicar-Parche $motor $fondoPcMotor 'Cobertura de fondo en PC'
-Aplicar-Parche $motor $mascaraPcMotor 'Mascaras de sprites en PC'
-Aplicar-Parche $motor $bordesPcMotor 'Bordes del juego en PC'
+if (!(Probar-ParcheAplicado $motor $rendimientoPcMotor)) {
+    Aplicar-ParchesMenu $motor $parcheMotor $menuMotor $ajustesMotor $gridMotor 'NESRecomp' @(
+        (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1-editor.patch'),
+        (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1-colores.patch'),
+        (Join-Path $proyecto 'patches\nesrecomp\arcade-v1.0.1.patch'),
+        (Join-Path $proyecto 'patches\nesrecomp\arcade-v0.9.patch')) -diseno $disenoMotor -filtros $filtrosMotor `
+        -android $androidMotor -pantallaAndroid $pantallaAndroidMotor -rendimientoAndroid $rendimientoAndroidMotor `
+        -interfazAndroid $interfazAndroidMotor -cadenciaAndroid $cadenciaAndroidMotor -videoNativoAndroid $videoNativoAndroidMotor `
+        -bordesPc $bordesPcMotor
+    Aplicar-Parche $motor $fondoPcMotor 'Cobertura de fondo en PC'
+    Aplicar-Parche $motor $mascaraPcMotor 'Mascaras de sprites en PC'
+    Aplicar-Parche $motor $bordesPcMotor 'Bordes del juego en PC'
+    Aplicar-Parche $motor $rendimientoPcMotor 'Rendimiento de video en PC'
+} else {
+    Write-Host 'El rendimiento de video en PC ya esta aplicado.' -ForegroundColor Green
+}
 
 # 3. Preparar recomp-ui
 if (!(Test-Path (Join-Path $ui '.git'))) {

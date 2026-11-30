@@ -139,12 +139,16 @@ líneas aparecen a partir de 2× de escala. La máscara de color de CRT
 se añade a partir de 3× de escala horizontal. Nítido ajusta los bordes
 de los píxeles cuando la escala es fraccionaria.
 
-**60 FPS es la opción inicial y recomendada.** Los modos 120/180 conservan su
-suavizado visual experimental en escenas compatibles. La lógica, velocidad
-y audio de NES mantienen su ritmo original. El contador de presentación
-también cuenta imágenes repetidas y no mide los refrescos físicos del monitor.
-VSync se aplica con el límite de 60 FPS. No se garantiza una entrega estable
-de 180 imágenes diferentes por segundo.
+**60 FPS es la opción inicial.** Los modos 120 y 180 generan uno o dos
+cuadros intermedios cuando pueden seguir el movimiento de los personajes y
+enemigos. Las escenas estáticas o las transiciones que el motor no puede
+interpolar con precisión conservan la imagen original. La lógica y el audio
+de NES mantienen su ritmo original.
+
+**Mostrar FPS** distingue la cadencia NES de las presentaciones del motor,
+que incluyen los cuadros repetidos. Para ver todas las presentaciones,
+Windows debe usar un modo de pantalla con una frecuencia de refresco que
+alcance el objetivo elegido. VSync se aplica con el límite de 60 FPS.
 
 ## Música de fondo opcional
 
@@ -265,8 +269,8 @@ opcional. Queda ampliar las pruebas a otros equipos, más fases, dos jugadores
 y distintos mandos. No se ha certificado el comportamiento en todos los
 equipos ni en una instalación independiente sin herramientas de desarrollo.
 
-El suavizado 120/180 en Windows sigue siendo experimental. La sincronización,
-su cobertura y su mejora perceptible necesitan más trabajo.
+La cadencia y la cobertura del suavizado a 120 y 180 FPS en Windows pueden
+variar según la escena, el equipo y la frecuencia de pantalla.
 
 ## Créditos y avisos
 

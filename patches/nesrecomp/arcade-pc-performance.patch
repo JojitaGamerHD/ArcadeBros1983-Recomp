@@ -1,0 +1,362 @@
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+index 89f2cdf..859b1b9 100644
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -107,6 +107,10 @@
+ #include <string.h>
+ #ifdef _WIN32
+ #include <direct.h>
++#ifdef ARCADE_PC_BACKGROUND
++#define WIN32_LEAN_AND_MEAN
++#include <windows.h>
++#endif
+ #define make_dir(p) _mkdir(p)
+ #else
+ #include <sys/stat.h>
+@@ -292,6 +296,9 @@ static int s_applied_window_scale;
+ static int s_applied_picture_w, s_applied_picture_h;
+ static SDL_Renderer *s_ren;
+ static SDL_Texture  *s_tex;
++/* Keep the native texture resident when presenting fractional motion.
++ * Both have the same logical viewport, so a swap needs no resize. */
++static SDL_Texture  *s_picture_textures[2];
+ #ifdef ARCADE_NATIVE_MENU
+ static SDL_Texture  *s_sharp_tex;
+ #ifdef __ANDROID__
+@@ -392,6 +399,23 @@ static uint64_t now_ms(void) { return SDL_GetTicks64(); }
+ static long     frames_done(void) { return s_frames_done; }
+ static void     request_quit(void) { s_running = false; }
+ 
++#ifdef ARCADE_PC_BACKGROUND
++/* SDL_Delay can round up by a timer tick when a shared window is occluded.
++ * The dedicated timer keeps the deadline independent of window visibility. */
++static void arcade_pc_wait_until(Uint64 target, Uint64 freq, HANDLE timer)
++{
++    const Uint64 now = SDL_GetPerformanceCounter();
++    if (timer && target > now && target - now > freq / 1600) {
++        const Uint64 sleep_ticks = target - now - freq / 2500;
++        LARGE_INTEGER relative;
++        relative.QuadPart = -(LONGLONG)(sleep_ticks * 10000000u / freq);
++        if (SetWaitableTimer(timer, &relative, 0, NULL, NULL, FALSE))
++            WaitForSingleObject(timer, INFINITE);
++    }
++    while (SDL_GetPerformanceCounter() < target) {}
++}
++#endif
++
+ /* Whether the last picture() came from cyc_render_present (the native frame or
+  * a game compositor's), whose native origin cyc_render_native_origin knows. */
+ static bool s_picture_rendered;
+@@ -574,19 +598,29 @@ static void apply_settings(void)
+ 
+ static bool ensure_texture(int w, int h)
+ {
+-    bool changed = !s_tex || w != s_tex_w || h != s_tex_h;
+-    if (changed) {
+-        if (s_tex) SDL_DestroyTexture(s_tex);
+-        s_tex = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+-        s_tex_w = w;
+-        s_tex_h = h;
+-        if (s_tex) SDL_SetTextureScaleMode(s_tex, s_set.linear_filter ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
++    if (s_tex && w == s_tex_w && h == s_tex_h && s_texture_scale == s_picture_scale) return true;
++    const int old_w = picture_w(), old_h = picture_h();
++    const bool had_texture = s_tex != NULL;
++    SDL_Texture **slot = &s_picture_textures[s_picture_scale > 1];
++    int slot_w = 0, slot_h = 0;
++    if (*slot) SDL_QueryTexture(*slot, NULL, NULL, &slot_w, &slot_h);
++    if (!*slot || slot_w != w || slot_h != h) {
++        SDL_Texture *texture = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_ARGB8888,
++                                                SDL_TEXTUREACCESS_STREAMING, w, h);
++        if (!texture) return false;
++        if (*slot) SDL_DestroyTexture(*slot);
++        *slot = texture;
++        SDL_SetTextureScaleMode(texture, s_set.linear_filter ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+     }
+-    if (!changed && s_texture_scale == s_picture_scale) return true;
++    s_tex = *slot;
++    s_tex_w = w;
++    s_tex_h = h;
+     s_texture_scale = s_picture_scale;
+-    SDL_RenderSetLogicalSize(s_ren, picture_w(), logical_h());
+-    apply_picture_scale();
+-    return s_tex != NULL;
++    if (!had_texture || old_w != picture_w() || old_h != picture_h()) {
++        SDL_RenderSetLogicalSize(s_ren, picture_w(), logical_h());
++        apply_picture_scale();
++    }
++    return true;
+ }
+ 
+ /* ---- controllers ---- */
+@@ -1284,6 +1318,9 @@ static void present_shot(long frame)
+ /* ARCADE_FPS_OVERLAY_V050 */
+ static double s_arcade_fps_nes = 0.0;
+ static double s_arcade_fps_pantalla = 0.0;
++#ifdef ARCADE_PC_BACKGROUND
++static double s_arcade_fps_interpolated = 0.0;
++#endif
+ #ifdef __ANDROID__
+ static double s_arcade_cpu_ms, s_arcade_draw_ms, s_arcade_swap_ms, s_arcade_peak_ms;
+ #endif
+@@ -1295,10 +1332,8 @@ static void arcade_fps_texto(
+     Uint8 r, Uint8 g, Uint8 b)
+ {
+     SDL_SetRenderDrawColor(s_ren, r, g, b, 255);
+-#ifdef __ANDROID__
+     SDL_Point points[64 * 5 * 3];
+     int count = 0;
+-#endif
+ 
+     for (const char *p = texto; *p; ++p, x += 4) {
+         const uint8_t *glifo = cyc_overlay_glyph(*p);
+@@ -1308,26 +1343,16 @@ static void arcade_fps_texto(
+         for (int fila = 0; fila < 5; ++fila) {
+             for (int col = 0; col < 3; ++col) {
+                 if (glifo[fila] & (4 >> col)) {
+-#ifdef __ANDROID__
+                     points[count++] = (SDL_Point){x + col, y + fila};
+                     if (count == (int)SDL_arraysize(points)) {
+                         SDL_RenderDrawPoints(s_ren, points, count);
+                         count = 0;
+                     }
+-#else
+-                    SDL_RenderDrawPoint(
+-                        s_ren,
+-                        x + col,
+-                        y + fila
+-                    );
+-#endif
+                 }
+             }
+         }
+     }
+-#ifdef __ANDROID__
+     if (count) SDL_RenderDrawPoints(s_ren, points, count);
+-#endif
+ }
+ 
+ static void arcade_fps_dibujar(void)
+@@ -1342,6 +1367,12 @@ static void arcade_fps_dibujar(void)
+         s_arcade_fps_nes,
+         s_arcade_fps_pantalla
+     );
++#ifdef ARCADE_PC_BACKGROUND
++    if (s_set.fps_target == 120 || s_set.fps_target == 180) {
++        const size_t used = strlen(linea);
++        snprintf(linea + used, sizeof(linea) - used, "  INT %.0f", s_arcade_fps_interpolated);
++    }
++#endif
+ 
+     /* Cada caracter ocupa 4 pixeles de ancho. */
+     const int ancho = (int)strlen(linea) * 4;
+@@ -1702,8 +1733,13 @@ cyc_sdl_return_to_launcher = false;
+     s_running=true;s_frames_done=(long)cyc_ring_frame;s_tex=NULL;s_pad_count=0;s_vpad_joy=NULL;
+     s_arcade_present_part = 0;
+     s_arcade_present_parts = 1;
++    s_arcade_fps_nes = s_arcade_fps_pantalla = 0.0;
++#ifdef ARCADE_PC_BACKGROUND
++    s_arcade_fps_interpolated = 0.0;
++#endif
+     s_picture_scale = 1;
+     s_texture_scale = 0;
++    memset(s_picture_textures, 0, sizeof(s_picture_textures));
+ #ifdef ARCADE_NATIVE_MENU
+     s_sharp_tex = NULL;
+ #endif
+@@ -1814,6 +1850,16 @@ cyc_sdl_return_to_launcher = false;
+     unsigned arcade_guest_count = 0;
+     unsigned arcade_present_count = 0;
+     Uint64 arcade_report_mark = SDL_GetPerformanceCounter();
++#ifdef ARCADE_PC_BACKGROUND
++    SDL_DisplayMode display = {0};
++    SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(s_win), &display);
++    fprintf(stderr, "[arcade video] render=%s, monitor=%d Hz\n",
++            renderer.name ? renderer.name : "unknown", display.refresh_rate);
++    HANDLE frame_timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
++                                                TIMER_MODIFY_STATE | SYNCHRONIZE);
++    Uint64 pc_cpu_ticks = 0, pc_draw_ticks = 0, pc_swap_ticks = 0;
++    unsigned pc_frames = 0, pc_presents = 0, previous_interpolated = 0, previous_pairs = 0;
++#endif
+ 
+     fprintf(stderr,
+         "[arcade fps] presentacion solicitada: %d FPS; "
+@@ -1847,7 +1893,7 @@ cyc_sdl_return_to_launcher = false;
+ #endif
+ 
+     while (s_running) {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(ARCADE_PC_BACKGROUND)
+         const Uint64 frame_start = SDL_GetPerformanceCounter();
+ #endif
+         s_arcade_present_part = 0;
+@@ -1990,6 +2036,9 @@ cyc_sdl_return_to_launcher = false;
+ #ifdef ARCADE_NATIVE_MENU
+         arcade_video_set_interpolation(high_refresh && !online && !s_uncapped);
+ #endif
++#elif defined(ARCADE_PC_BACKGROUND)
++        const bool high_refresh = s_set.fps_target == 120 || s_set.fps_target == 180;
++        arcade_video_set_interpolation(high_refresh && !online && !s_uncapped);
+ #endif
+         if (online || (!open && !inactive)) {
+             cyc_host_window_replay(s_frames_done, st.buttons, CYC_INPUT_PLAYERS);
+@@ -2081,6 +2130,13 @@ fast = !online && loading;
+          * VSync. If a driver unexpectedly refuses to disable it, omit those
+          * presents rather than slowing guest execution. */
+         Uint64 tnow = SDL_GetPerformanceCounter();
++#ifdef ARCADE_PC_BACKGROUND
++        const bool measure_pc = !open && !inactive && !starting_mode && !fast && !s_uncapped;
++        if (measure_pc) {
++            pc_cpu_ticks += tnow - frame_start;
++            ++pc_frames;
++        }
++#endif
+         bool unpaced = fast || s_uncapped;
+ #ifdef __ANDROID__
+         renderer_vsync(s_set.vsync && !unpaced && !high_refresh);
+@@ -2111,6 +2167,9 @@ fast = !online && loading;
+             s_set.fps_target == 30 &&
+             !unpaced && !open && !inactive && !online &&
+             (s_frames_done % 2) != 0;
++#endif
++#ifdef ARCADE_PC_BACKGROUND
++        Uint64 last_draw_started = tnow;
+ #endif
+         if (present && (!starting_mode || open) && !arcade_omitir_30 && !(unpaced && s_vsync_active) &&
+             (!loading || tnow - shown >= frame_ticks)) {
+@@ -2118,10 +2177,19 @@ fast = !online && loading;
+             if (s_present_out && s_present_every > 0 && loops % s_present_every == 0) present_shot(s_frames_done);
+ #ifdef __ANDROID__
+             work_done = SDL_GetPerformanceCounter();
++#elif defined(ARCADE_PC_BACKGROUND)
++            const Uint64 drawn = SDL_GetPerformanceCounter();
+ #endif
+             SDL_RenderPresent(s_ren);
+             arcade_present_count++;
+             shown = SDL_GetPerformanceCounter();
++#ifdef ARCADE_PC_BACKGROUND
++            if (measure_pc) {
++                pc_draw_ticks += drawn - tnow;
++                pc_swap_ticks += shown - drawn;
++                ++pc_presents;
++            }
++#endif
+ #ifdef __ANDROID__
+             first_present_cost = shown - tnow;
+             if (measure_game) {
+@@ -2190,10 +2258,26 @@ fast = !online && loading;
+                 const Uint64 margin = freq / 1000;
+                 if (!cyc_extra_present_fits(actual, objetivo, next, first_present_cost, margin))
+                     break;
++#elif defined(ARCADE_PC_BACKGROUND)
++                /* Spread late subframes instead of submitting several to the
++                 * compositor in a burst. Leave time for the next NES step. */
++                const Uint64 spacing = frame_ticks * 3 / (5 * (Uint64)arcade_partes);
++                const Uint64 earliest = last_draw_started + spacing;
++                if (objetivo < earliest) objetivo = earliest;
++                const Uint64 draw_cost = pc_presents
++                    ? (pc_draw_ticks + pc_swap_ticks) / pc_presents : freq / 1000;
++                const Uint64 reserve = draw_cost + freq / 4000;
++                if (next <= actual || next - actual <= reserve) break;
++                const Uint64 slack = next - actual - reserve;
++                const Uint64 timer_margin = freq / 5000;
++                const Uint64 latest = actual + (slack > timer_margin ? slack - timer_margin : 0);
++                if (objetivo > latest) objetivo = latest;
+ #endif
+                 if (objetivo > actual) {
+ #ifdef __ANDROID__
+                     arcade_frame_wait_until(objetivo, freq);
++#elif defined(ARCADE_PC_BACKGROUND)
++                    arcade_pc_wait_until(objetivo, freq, frame_timer);
+ #else
+                     Uint64 diferencia = objetivo - actual;
+                     Uint32 ms = (Uint32)(diferencia * 1000 / freq);
+@@ -2210,6 +2294,8 @@ fast = !online && loading;
+                    siguiente frame NES. */
+ #ifdef __ANDROID__
+                 if (!cyc_extra_present_fits(actual, objetivo, next, first_present_cost, margin))
++#elif defined(ARCADE_PC_BACKGROUND)
++                if (next <= actual || next - actual <= reserve)
+ #else
+                 if (actual + freq / 1000 >= next)
+ #endif
+@@ -2217,13 +2303,21 @@ fast = !online && loading;
+ 
+                 s_arcade_present_part = (unsigned)fraccion;
+                 show(false, toast_title, toast_body);
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(ARCADE_PC_BACKGROUND)
+                 const Uint64 extra_drawn = SDL_GetPerformanceCounter();
+ #endif
+                 SDL_RenderPresent(s_ren);
+ 
+                 shown = SDL_GetPerformanceCounter();
+                 arcade_present_count++;
++#ifdef ARCADE_PC_BACKGROUND
++                last_draw_started = actual;
++                if (measure_pc) {
++                    pc_draw_ticks += extra_drawn - actual;
++                    pc_swap_ticks += shown - extra_drawn;
++                    ++pc_presents;
++                }
++#endif
+ #ifdef __ANDROID__
+                 if (measure_game) {
+                     extra_work += extra_drawn - actual;
+@@ -2257,6 +2351,24 @@ fast = !online && loading;
+                 arcade_guest_count / segundos,
+                 arcade_present_count / segundos);
+ #endif
++#ifdef ARCADE_PC_BACKGROUND
++            ArcadeVideoStats video;
++            arcade_video_stats(&video);
++            s_arcade_fps_interpolated = (video.rendered - previous_interpolated) / segundos;
++            if (s_set.show_fps && pc_frames) {
++                const double ms_per_tick = 1000.0 / (double)freq;
++                fprintf(stderr, "[arcade video] CPU=%.2f ms, dibujo=%.2f ms, swap=%.2f ms, "
++                        "%u pares, %.1f subcuadros interpolados/s\n",
++                        pc_cpu_ticks * ms_per_tick / pc_frames,
++                        pc_presents ? pc_draw_ticks * ms_per_tick / pc_presents : 0.0,
++                        pc_presents ? pc_swap_ticks * ms_per_tick / pc_presents : 0.0,
++                        video.pairs - previous_pairs, s_arcade_fps_interpolated);
++            }
++            previous_pairs = video.pairs;
++            previous_interpolated = video.rendered;
++            pc_cpu_ticks = pc_draw_ticks = pc_swap_ticks = 0;
++            pc_frames = pc_presents = 0;
++#endif
+ 
+             s_arcade_fps_nes = arcade_guest_count / segundos;
+             s_arcade_fps_pantalla = arcade_present_count / segundos;
+@@ -2288,6 +2400,12 @@ fast = !online && loading;
+ #ifdef __ANDROID__
+             arcade_frame_wait_until(next, freq);
+ #else
++#ifdef ARCADE_PC_BACKGROUND
++            if (high_refresh && !open && !inactive) {
++                arcade_pc_wait_until(next, freq, frame_timer);
++                continue;
++            }
++#endif
+             Uint32 ms = (Uint32)((next - tnow) * 1000 / freq);
+             if (ms > 1) SDL_Delay(ms - 1);
+             while (SDL_GetPerformanceCounter() < next) {}
+@@ -2299,6 +2417,9 @@ fast = !online && loading;
+ 
+ #ifdef __ANDROID__
+     arcade_frame_performance_stop();
++#endif
++#ifdef ARCADE_PC_BACKGROUND
++    if (frame_timer) CloseHandle(frame_timer);
+ #endif
+     if (s_uncapped) {
+         const double seconds = (double)(SDL_GetPerformanceCounter() - measurement_start) / (double)freq;
+@@ -2318,7 +2439,8 @@ fast = !online && loading;
+     if (dev) SDL_CloseAudioDevice(dev);
+     for (int i = 0; i < s_pad_count; ++i) SDL_GameControllerClose(s_pads[i]);
+     if (s_vpad_joy) SDL_JoystickClose(s_vpad_joy);
+-    SDL_DestroyTexture(s_tex);
++    for (unsigned i = 0; i < SDL_arraysize(s_picture_textures); ++i)
++        if (s_picture_textures[i]) SDL_DestroyTexture(s_picture_textures[i]);
+ #ifdef ARCADE_NATIVE_MENU
+     if (s_sharp_tex) SDL_DestroyTexture(s_sharp_tex);
+ #ifdef __ANDROID__

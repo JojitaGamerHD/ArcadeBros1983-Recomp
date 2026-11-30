@@ -19,6 +19,11 @@ if(ARCADE_WINDOWED_HOST AND ARCADE_PREPARE_MODULE)
     message(FATAL_ERROR "ARCADE_WINDOWED_HOST requires ARCADE_PREPARE_MODULE=OFF; the public host must not generate ROM code.")
 endif()
 
+if(ARCADE_WINDOWED_HOST)
+    # Use NESRecomp's x64 SIMD kernel for the public game renderer.
+    # The cycle scheduler and mapper timing are shared with the LLE build.
+    set(NESRECOMP_PPU_IMPL "HLE" CACHE STRING "Cycle PPU implementation (LLE or HLE)")
+endif()
 include("${CYC}/cyc.cmake")
 set_source_files_properties("${CYC}/cyc_host.c" PROPERTIES
     COMPILE_DEFINITIONS "main=arcade_host_main")

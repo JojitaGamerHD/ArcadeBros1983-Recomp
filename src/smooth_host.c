@@ -23,6 +23,7 @@ static ArcadeVideoStats stats;
 static unsigned part, parts = 1, current_scale = 1;
 static uint32_t colored_native[256*240];
 static bool interpolation;
+static bool pair_has_motion;
 
 #ifdef ARCADE_PC_BACKGROUND
 static bool outlines_enabled;
@@ -415,6 +416,7 @@ void arcade_video_init(void) {
     memset(&from, 0, sizeof(from));
     memset(&to, 0, sizeof(to));
     memset(&stats, 0, sizeof(stats));
+    pair_has_motion = false;
     part = 0; parts = current_scale = 1;
 #ifdef __ANDROID__
     interpolation = false;
@@ -456,6 +458,7 @@ void arcade_video_frame(void) {
     if (!interpolation) return;
     from.eligible = to.eligible = 0;
     from.color_enabled = to.color_enabled = 0;
+    pair_has_motion = false;
     prepare_sprites(&prepared);
     const uint8_t *physical = cyc_render_oam();
     int coherent = previous.valid && prepared.valid && previous.scene == prepared.scene;
@@ -466,41 +469,50 @@ void arcade_video_frame(void) {
     for (unsigned g = 1; coherent && g <= ENTITIES; ++g)
         if (previous.active[g] != prepared.active[g] ||
             previous.signature[g] != prepared.signature[g]) coherent = 0;
-    if (coherent && cyc_render_background(to.background)) {
-        memcpy(to.native, cyc_frame_argb(), sizeof(to.native));
-        memcpy(to.bg_opaque, cyc_frame_bg_opaque(), sizeof(to.bg_opaque));
-        for (unsigned i = 0; i < 8192; ++i) to.chr[i] = cyc_render_chr((uint16_t)i);
-        for (int i = 0; i < 32; ++i) to.palette[i] = cyc_render_color(i);
+    if (coherent && cyc_render_background(from.background)) {
+        memcpy(from.native, cyc_frame_argb(), sizeof(from.native));
+        memcpy(from.bg_opaque, cyc_frame_bg_opaque(), sizeof(from.bg_opaque));
+        for (unsigned i = 0; i < 8192; ++i) from.chr[i] = cyc_render_chr((uint16_t)i);
+        for (int i = 0; i < 32; ++i) from.palette[i] = cyc_render_color(i);
         for (int y = 0; y < 240; ++y) {
-            to.mask[y] = cyc_render_line_mask(y);
-            to.sprite_table[y] = cyc_render_line_sprite_table(y);
-            to.sprite16[y] = (uint8_t)cyc_render_line_sprite16(y);
+            from.mask[y] = cyc_render_line_mask(y);
+            from.sprite_table[y] = cyc_render_line_sprite_table(y);
+            from.sprite16[y] = (uint8_t)cyc_render_line_sprite16(y);
         }
         memcpy(to.oam, prepared.oam, sizeof(to.oam));
         memcpy(to.group, prepared.group, sizeof(to.group));
         memcpy(to.group_active, prepared.active, sizeof(to.group_active));
         memcpy(to.group_x, prepared.x, sizeof(to.group_x));
         memcpy(to.group_y, prepared.y, sizeof(to.group_y));
-        to.scene = prepared.scene; to.eligible = 1; to.native_valid = 0;
-        memcpy(&from, &to, sizeof(from));
+        to.scene = prepared.scene; to.eligible = 1;
         memcpy(from.oam, physical, sizeof(from.oam));
         memcpy(from.group, previous.group, sizeof(from.group));
         memcpy(from.group_active, previous.active, sizeof(from.group_active));
         memcpy(from.group_x, previous.x, sizeof(from.group_x));
         memcpy(from.group_y, previous.y, sizeof(from.group_y));
+        from.scene = previous.scene; from.eligible = 1; from.native_valid = 0;
+#ifdef ARCADE_PC_BACKGROUND
+        from.backdrop = NULL;
+#endif
         /* Verify the reconstruction against the PPU before replacing sprites.
          * Unknown raster effects always fall back to the untouched native frame. */
         int w, h;
-        const uint32_t *check = arcade_smooth_render_pair(&from, &to, 0, 2, &w, &h);
-        int exact = check != NULL;
-        for (unsigned y = 0; exact && y < 240; ++y)
-            for (unsigned x = 0; x < 256; ++x)
-                if (check[(y * 6) * (unsigned)w + x * 6] != from.native[y * 256 + x]) {
-                    exact = 0; ++stats.reconstruction_mismatch; break;
-                }
+        const uint32_t *check = arcade_smooth_render_pair(&from, &to, 0, 1, &w, &h);
+        const bool exact = check && !memcmp(check, from.native, sizeof(from.native));
+        if (check && !exact) ++stats.reconstruction_mismatch;
         from.native_valid = 1;
-        if (exact) ++stats.pairs;
-        else from.eligible = to.eligible = 0;
+        if (exact) {
+            ++stats.pairs;
+            for (unsigned slot = 0; slot < 64; ++slot) {
+                const unsigned group = from.group[slot];
+                if (group && from.oam[slot * 4] < ARCADE_SMOOTH_HEIGHT - 1 &&
+                    (from.group_x[group] != to.group_x[group] ||
+                     from.group_y[group] != to.group_y[group])) {
+                    pair_has_motion = true;
+                    break;
+                }
+            }
+        } else from.eligible = to.eligible = 0;
     }
     previous = prepared;
 }
@@ -596,15 +608,16 @@ const uint32_t *arcade_video_present(void *ctx, int *width, int *height) {
 #endif
     if (!interpolation) return present_native(width, height);
 
-    to.color_enabled = arcade_colors_current(to.player_colors);
     if (parts != 2 && parts != 3 && !(parts == 1 && from.color_enabled))
         return present_native(width, height);
-    const uint32_t *out = arcade_smooth_render_pair(&from, &to, part, parts, width, height);
-    if (out) { current_scale = ARCADE_SMOOTH_SCALE; if (part) ++stats.rendered; }
-    else {
+    const unsigned alpha = pair_has_motion ? part : 0;
+    const uint32_t *out = arcade_smooth_render_pair(&from, &to, alpha, parts, width, height);
+    if (!out) {
         ++stats.native_fallback;
         return present_native(width, height);
     }
+    current_scale = (unsigned)*width / ARCADE_SMOOTH_WIDTH;
+    if (alpha) ++stats.rendered;
     return out;
 }
 void arcade_video_stats(ArcadeVideoStats *out) { if (out) *out = stats; }

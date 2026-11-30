@@ -10,7 +10,6 @@ extern "C" {
 enum {
     ARCADE_SMOOTH_WIDTH = 256,
     ARCADE_SMOOTH_HEIGHT = 240,
-    ARCADE_SMOOTH_SCALE = 6,
     ARCADE_SMOOTH_GROUPS = 32,
     ARCADE_SMOOTH_PIXELS = 256 * 240
 };
@@ -65,10 +64,11 @@ void arcade_sprite_backdrop_masks(const uint8_t *sprites, const uint8_t groups[6
                                  const uint8_t *hud, uint8_t *holes, uint8_t *outline);
 #endif
 
-/* Returns an opaque 1536x1440 ARGB8888 canvas owned by this module, valid
- * until the next call, or NULL to request native fallback. Rational alpha
- * supports 0, 1/2, 1/3 and 2/3 without coordinate rounding to NES pixels.
- * The module is single-threaded, just like the producer/presentation host.
+/* Returns opaque ARGB8888 pixels. Alpha zero uses the native 256x240 grid.
+ * At 1/2 the grid is doubled, at 1/3 and 2/3 it is tripled. Each sample
+ * covers exactly the same fraction of a NES pixel as its position.
+ * The buffer belongs to the source frame or this single-threaded module
+ * and should be consumed before either changes. NULL requests native fallback.
  */
 const uint32_t *arcade_smooth_render_pair(const ArcadeSmoothFrame *from,
     const ArcadeSmoothFrame *to, unsigned numerator, unsigned denominator,
