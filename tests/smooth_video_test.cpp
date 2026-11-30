@@ -307,6 +307,26 @@ int main() {
     arcade_sprite_backdrop_masks(sprite_pixels.data(), sprite_groups, hud.data(), holes.data(), outline.data());
     CHECK(!outline[43*256+30]); // A pixel hidden under the HUD casts no outline.
 
+    // The shadow follows the visible actor at the intermediate position.
+    blank(*a); sprite(*a, 0, 20, 40, 1); sprite(*a, 1, 48, 40);
+    const std::vector<uint32_t> unshaded(ARCADE_SMOOTH_PIXELS, BG);
+    a->shadow_backdrop = unshaded.data();
+    a->shadow_core = 0xff081018u;
+    a->shadow_edge = 0xff0c1824u;
+    std::fill(terrain.begin(), terrain.end(), uint8_t(0));
+    std::fill(hud.begin(), hud.end(), uint8_t(0));
+    a->bg_opaque[49*256+25] = 1;
+    terrain[49*256+26] = 1;
+    hud[49*256+27] = ARCADE_HUD_CONTENT;
+    a->backdrop_tiles = terrain.data();
+    a->backdrop_hud = hud.data();
+    *b = *a; b->group_x[1] = 24; b->oam[3] = 24;
+    p = render_on_test_grid(a.get(), b.get(), 1, 2, &w, &h);
+    CHECK(p && p[40*6*SW+22*6] == RED && p[49*6*SW+22*6] == BG);
+    CHECK(p[49*6*SW+24*6] == a->shadow_core && p[49*6*SW+32*6] == a->shadow_edge);
+    CHECK(p[49*6*SW+25*6] == BG && p[49*6*SW+26*6] == BG && p[49*6*SW+27*6] == BG);
+    CHECK(p[49*6*SW+50*6] == BG);
+
     std::puts("PASS geometry, priority, clipping, flips, independent player colors and safe fallback.");
     return 0;
 }

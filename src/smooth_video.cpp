@@ -40,6 +40,8 @@ int wrap_origin(int x) {
 #ifdef ARCADE_PC_BACKGROUND
 using SpriteOrder = std::array<unsigned, 64>;
 std::array<uint8_t, MaxSamples> sprite_outline;
+/* An OAM entry covers at most 8 by 16 pixels, with nine samples per pixel. */
+std::array<unsigned, 64 * 8 * 16 * 9> shadow_casters;
 
 SpriteOrder sprite_order(const uint8_t groups[64]) {
     SpriteOrder order;
@@ -118,7 +120,7 @@ void draw_backdrop_holes(const ArcadeSmoothFrame &frame, const int dx[G + 1],
                          const int dy[G + 1], int subframe) {
     constexpr int SW = W * S;
     constexpr int SH = H * S;
-    if (!frame.backdrop || !frame.backdrop_sprite_holes) return;
+    if ((!frame.backdrop && !frame.shadow_backdrop) || !frame.backdrop_sprite_holes) return;
     for (int at = 0; at < W * H; ++at) {
         const unsigned group = frame.backdrop_sprite_holes[at];
         if (!group) continue;
@@ -134,6 +136,32 @@ void draw_backdrop_holes(const ArcadeSmoothFrame &frame, const int dx[G + 1],
                 if (!hud_coverage(frame, bg)) canvas[y * SW + x] = frame.background[bg];
             }
         }
+    }
+}
+
+template<int S>
+void paint_sprite_shadow(const ArcadeSmoothFrame &frame, int x, int y, uint32_t shade) {
+    const int pixel = y * W * S + x;
+    if (occupied[pixel] || canvas[pixel] <= shade) return;
+    const int native_y = y / S;
+    const int bg = native_y * W + x / S;
+    if (!(frame.mask[native_y] & 8) || frame.bg_opaque[bg] ||
+        (frame.backdrop_tiles && frame.backdrop_tiles[bg]) ||
+        (frame.backdrop_hud && frame.backdrop_hud[bg])) return;
+    canvas[pixel] = shade;
+}
+
+template<int S>
+void draw_sprite_shadows(const ArcadeSmoothFrame &frame, unsigned count) {
+    constexpr int SW = W * S, SH = H * S;
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned at = shadow_casters[i];
+        const int x = int(at % SW) + ARCADE_SPRITE_SHADOW_X * S;
+        const int y = int(at / SW) + ARCADE_SPRITE_SHADOW_Y * S;
+        if (x >= SW || y >= SH) continue;
+        paint_sprite_shadow<S>(frame, x, y, frame.shadow_core);
+        if (x + S < SW) paint_sprite_shadow<S>(frame, x + S, y, frame.shadow_edge);
+        if (y + S < SH) paint_sprite_shadow<S>(frame, x, y + S, frame.shadow_edge);
     }
 }
 
@@ -189,7 +217,8 @@ void enlarge(const uint32_t *native, const ArcadeSmoothFrame &frame) {
     for (int y = 0; y < H; ++y) {
         uint32_t *first = canvas.data() + (y * S) * SW;
 #ifdef ARCADE_PC_BACKGROUND
-        const uint32_t *backdrop = (frame.mask[y] & 8) ? frame.backdrop : nullptr;
+        const uint32_t *backdrop = nullptr;
+        if (frame.mask[y] & 8) backdrop = frame.shadow_backdrop ? frame.shadow_backdrop : frame.backdrop;
 #else
         (void)frame;
 #endif
@@ -199,7 +228,7 @@ void enlarge(const uint32_t *native, const ArcadeSmoothFrame &frame) {
 #ifdef ARCADE_PC_BACKGROUND
             if (backdrop) {
                 const uint8_t hud = hud_coverage(frame, at);
-                if (hud && !(hud & ARCADE_HUD_CONTENT)) color = 0xff000000u;
+                if (frame.backdrop && hud && !(hud & ARCADE_HUD_CONTENT)) color = 0xff000000u;
                 else if (!hud && !frame.bg_opaque[at] &&
                          (!frame.backdrop_tiles || !frame.backdrop_tiles[at])) color = backdrop[at];
             }
@@ -241,6 +270,7 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
     std::fill_n(occupied.data(), samples, uint8_t(0));
 #ifdef ARCADE_PC_BACKGROUND
     SpriteOrder order{};
+    unsigned shadow_count = 0;
     if (f.backdrop) {
         order = sprite_order(f.group);
         std::fill_n(sprite_outline.data(), samples, uint8_t(0));
@@ -309,6 +339,7 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
                         sample = uint8_t(group + 1);
                         uint32_t painted = argb;
 #ifdef ARCADE_PC_BACKGROUND
+                        if (f.shadow_backdrop && group) shadow_casters[shadow_count++] = unsigned(pixel);
                         if (f.backdrop && sprite_outline[pixel] &&
                             outline_in_front(sprite_outline[pixel] - 1, group, order))
                             painted = 0xff000000u;
@@ -322,6 +353,9 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
             }
         }
     }
+#ifdef ARCADE_PC_BACKGROUND
+    draw_sprite_shadows<S>(f, shadow_count);
+#endif
 }
 
 template<int S>
@@ -331,7 +365,7 @@ const uint32_t *render_pair(const ArcadeSmoothFrame &from, const int dx[G + 1],
     *height = H * S;
     if (!numerator && from.native_valid && !from.color_enabled
 #ifdef ARCADE_PC_BACKGROUND
-        && !from.backdrop
+        && !from.backdrop && !from.shadow_backdrop
 #endif
     ) return from.native;
 

@@ -48,6 +48,8 @@ typedef struct ArcadeSmoothFrame {
     uint32_t player_colors[2][3];
 #ifdef ARCADE_PC_BACKGROUND
     const uint32_t *backdrop; /* Optional 256x240 layer beneath NES pixels. */
+    const uint32_t *shadow_backdrop; /* Background color with stationary terrain shadows. */
+    uint32_t shadow_core, shadow_edge;
     const uint8_t *backdrop_tiles; /* Additional terrain coverage for this layer only. */
     const uint8_t *backdrop_terrain; /* Terrain which a visible sprite may outline against. */
     const uint8_t *backdrop_hud; /* Foreground HUD coverage, including its outline. */
@@ -57,6 +59,7 @@ typedef struct ArcadeSmoothFrame {
 
 #ifdef ARCADE_PC_BACKGROUND
 enum { ARCADE_HUD_OUTLINE = 1, ARCADE_HUD_CONTENT = 2 };
+enum { ARCADE_SPRITE_SHADOW_X = 2, ARCADE_SPRITE_SHADOW_Y = 3 };
 
 /* Sprite provenance stores the entity in its upper six bits and the actual
  * foreground color index in its lower two bits. */

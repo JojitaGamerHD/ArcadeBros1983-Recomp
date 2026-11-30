@@ -40,6 +40,8 @@ $mascaraPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-sprite-mask.p
 $bordesPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-outlines.patch'
 $bordesPcUI = Join-Path $proyecto 'patches\recomp-ui\arcade-pc-outlines.patch'
 $rendimientoPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-performance.patch'
+$sombrasPcMotor = Join-Path $proyecto 'patches\nesrecomp\arcade-pc-shadows.patch'
+$sombrasPcUI = Join-Path $proyecto 'patches\recomp-ui\arcade-pc-shadows.patch'
 
 function Verificar-Comando {
     param([string]$mensaje)
@@ -156,7 +158,7 @@ foreach ($parche in @($parcheMotor, $parcheUI, $menuMotor, $menuUI, $ajustesMoto
                      $androidMotor, $androidUI, $pantallaAndroidMotor, $pantallaAndroidUI,
                      $rendimientoAndroidMotor, $rendimientoAndroidUI, $interfazAndroidMotor, $interfazAndroidUI,
                      $cadenciaAndroidMotor, $videoNativoAndroidMotor, $fondoPcMotor, $mascaraPcMotor,
-                     $bordesPcMotor, $bordesPcUI, $rendimientoPcMotor)) {
+                     $bordesPcMotor, $bordesPcUI, $rendimientoPcMotor, $sombrasPcMotor, $sombrasPcUI)) {
     if (!(Test-Path $parche -PathType Leaf)) {
         throw "No se encontro el parche: $parche"
     }
@@ -201,7 +203,7 @@ Aplicar-ParchesMenu $motor $parcheMotor $menuMotor $ajustesMotor $gridMotor 'NES
     (Join-Path $proyecto 'patches\nesrecomp\arcade-v0.9.patch')) -diseno $disenoMotor -filtros $filtrosMotor `
     -android $androidMotor -pantallaAndroid $pantallaAndroidMotor -rendimientoAndroid $rendimientoAndroidMotor `
     -interfazAndroid $interfazAndroidMotor -cadenciaAndroid $cadenciaAndroidMotor -videoNativoAndroid $videoNativoAndroidMotor `
-    -capasPc @($fondoPcMotor, $mascaraPcMotor, $bordesPcMotor, $rendimientoPcMotor)
+    -capasPc @($fondoPcMotor, $mascaraPcMotor, $bordesPcMotor, $rendimientoPcMotor, $sombrasPcMotor)
 
 # 3. Preparar recomp-ui
 if (!(Test-Path (Join-Path $ui '.git'))) {
@@ -229,7 +231,7 @@ Aplicar-ParchesMenu $ui $parcheUI $menuUI $ajustesUI $gridUI 'recomp-ui' @(
     (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.1.patch'),
     (Join-Path $proyecto 'patches\recomp-ui\arcade-v1.0.patch')) -diseno $disenoUI -filtros $filtrosUI `
     -android $androidUI -pantallaAndroid $pantallaAndroidUI -rendimientoAndroid $rendimientoAndroidUI `
-    -interfazAndroid $interfazAndroidUI -capasPc @($bordesPcUI)
+    -interfazAndroid $interfazAndroidUI -capasPc @($bordesPcUI, $sombrasPcUI)
 
 # 4. Compilar el recompilador de NES
 $carpetaBuild = Join-Path $motor 'build\recompiler'

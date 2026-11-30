@@ -1,0 +1,106 @@
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+index 859b1b9..067c457 100644
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -574,6 +574,7 @@ static void apply_settings(void)
+ {
+ #ifdef ARCADE_PC_BACKGROUND
+     arcade_video_set_outlines(s_set.game_outlines != 0);
++    arcade_video_set_shadows(s_set.game_shadows != 0);
+     arcade_video_set_background_color(s_set.game_background_rgb);
+ #endif
+     if (!s_win) return;
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+index 8db35e8..c8d570f 100644
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -169,6 +169,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
+             else if (eq_ci(key, "CrtIntensity")) bad = !parse_display_range(val, 100, &s->crt_intensity);
+ #ifdef ARCADE_PC_BACKGROUND
+             else if (eq_ci(key, "GameOutlines")) bad = !parse_display_range(val, 1, &s->game_outlines);
++            else if (eq_ci(key, "GameShadows")) bad = !parse_display_range(val, 1, &s->game_shadows);
+             else if (eq_ci(key, "GameBackgroundColor")) bad = !parse_rgb24(val, &s->game_background_rgb);
+ #endif
+             else if (eq_ci(key, "TargetFPS")) {
+@@ -281,6 +282,7 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
+     fprintf(f, "ScanlineIntensity = %d\nCrtIntensity = %d\n", s->scanline_intensity, s->crt_intensity);
+ #ifdef ARCADE_PC_BACKGROUND
+     fprintf(f, "GameOutlines = %d\n", s->game_outlines);
++    fprintf(f, "GameShadows = %d\n", s->game_shadows);
+     fprintf(f, "GameBackgroundColor = #%06X\n", (unsigned)s->game_background_rgb);
+ #endif
+     fprintf(f, "TargetFPS = %d\n", s->fps_target);
+diff --git a/runner/cyc/cyc_settings.h b/runner/cyc/cyc_settings.h
+index 985492c..f5d4b98 100644
+--- a/runner/cyc/cyc_settings.h
++++ b/runner/cyc/cyc_settings.h
+@@ -48,6 +48,7 @@ typedef struct CycSettings {
+     int  scanline_intensity;
+     int  crt_intensity;
+     int  game_outlines;     /* bool: outlined terrain and sprites */
++    int  game_shadows;      /* bool: cast shadows on the backdrop */
+     uint32_t game_background_rgb; /* RGB24 */
+     int  fps_target;        /* 60, 120, 180 */
+     int  vsync;             /* bool: sync presents to the display refresh */
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+index 739d630..a703288 100644
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -76,6 +76,7 @@ static void to_launcher(const CycSettings *s, RecompLauncherCSettings *io, const
+     io->arcade_crt_intensity = s->crt_intensity;
+ #ifdef ARCADE_PC_BACKGROUND
+     io->arcade_game_outlines = s->game_outlines;
++    io->arcade_game_shadows = s->game_shadows;
+     io->arcade_game_background_rgb = s->game_background_rgb;
+ #endif
+     io->arcade_target_fps = s->fps_target;
+@@ -135,6 +136,7 @@ static void from_launcher(const RecompLauncherCSettings *io, CycSettings *s, con
+         s->crt_intensity = io->arcade_crt_intensity;
+ #ifdef ARCADE_PC_BACKGROUND
+     s->game_outlines = io->arcade_game_outlines != 0;
++    s->game_shadows = io->arcade_game_shadows != 0;
+     if (io->arcade_game_background_rgb <= UINT32_C(0xFFFFFF))
+         s->game_background_rgb = io->arcade_game_background_rgb;
+ #endif
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+index ffddefa..5341831 100644
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -374,6 +374,8 @@ static void arcade_pause_options(const CycHostExtras *extras)
+ #ifdef ARCADE_PC_BACKGROUND
+     add("cyc.arcade.game_outlines", graphics, "Bordes del juego", NULL,
+         RECOMP_RUNTIME_UI_CHOICE, 0, 1, 1, outlines, 2, NULL);
++    add("cyc.arcade.game_shadows", graphics, "Sombras del juego", NULL,
++        RECOMP_RUNTIME_UI_CHOICE, 0, 1, 1, outlines, 2, NULL);
+     add("cyc.arcade.game_background_rgb", graphics, "Color del fondo", NULL,
+         RECOMP_RUNTIME_UI_COLOR, 0, 0xffffff, 1, NULL, 0, NULL);
+ #endif
+@@ -456,6 +458,7 @@ static int get_value(void *ctx, const RecompRuntimeUiItem *it, int *out)
+     else if (is_key(it, "cyc.arcade.frame_rgb")) *out = (int)s->frame_rgb;
+ #ifdef ARCADE_PC_BACKGROUND
+     else if (is_key(it, "cyc.arcade.game_outlines")) *out = s->game_outlines;
++    else if (is_key(it, "cyc.arcade.game_shadows")) *out = s->game_shadows;
+     else if (is_key(it, "cyc.arcade.game_background_rgb")) *out = (int)s->game_background_rgb;
+ #endif
+ #endif
+@@ -525,6 +528,10 @@ static int set_value(void *ctx, const RecompRuntimeUiItem *it, int v)
+         if (v != 0 && v != 1) return 0;
+         s->game_outlines = v;
+     }
++    else if (is_key(it, "cyc.arcade.game_shadows")) {
++        if (v != 0 && v != 1) return 0;
++        s->game_shadows = v;
++    }
+     else if (is_key(it, "cyc.arcade.game_background_rgb")) {
+         if (v < 0 || v > 0xffffff) return 0;
+         s->game_background_rgb = (uint32_t)v;
+@@ -666,7 +673,8 @@ static int is_enabled(void *ctx, const RecompRuntimeUiItem *it)
+ #endif
+     if (is_key(it, "cyc.arcade.vsync")) return s_host.settings->fps_target == 60;
+ #ifdef ARCADE_PC_BACKGROUND
+-    if (is_key(it, "cyc.arcade.game_background_rgb")) return s_host.settings->game_outlines != 0;
++    if (is_key(it, "cyc.arcade.game_background_rgb"))
++        return s_host.settings->game_outlines || s_host.settings->game_shadows;
+ #endif
+ #ifdef ARCADE_NATIVE_MENU
+     if (is_key(it, ARCADE_FILTER_INTENSITY_KEY))

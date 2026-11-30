@@ -1,0 +1,55 @@
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+index a0a17bc..1665afa 100644
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14551,6 +14551,9 @@ void open_arcade_option_color(LauncherModel* m, ArcadeTitleState& state, ArcadeO
+ 
+ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleState& state) {
+     float y = arcade_first_row;
++#ifdef ARCADE_PC_BACKGROUND
++    y -= rows.canvas.row;
++#endif
+     int aspect_rows = 0;
+     const auto option = [&](const char* label, const char* value, float at, bool enabled = true) {
+         return rows.value(label, value, at, true, enabled, 0,
+@@ -14622,13 +14625,16 @@ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleS
+     int& outlines = m->s.arcade_game_outlines;
+     if (option("BORDES DEL JUEGO:", outlines ? "ACTIVADO" : "DESACTIVADO", y += rows.canvas.row))
+         outlines = !outlines;
++    int& shadows = m->s.arcade_game_shadows;
++    if (option("SOMBRAS DEL JUEGO:", shadows ? "ACTIVADO" : "DESACTIVADO", y += rows.canvas.row))
++        shadows = !shadows;
+     const uint32_t background = m->s.arcade_game_background_rgb;
+     std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(background));
+-    if (rows.value("COLOR DEL FONDO:", value, y + rows.canvas.row, true, outlines != 0,
++    if (rows.value("COLOR DEL FONDO:", value, y + rows.canvas.row, true, outlines || shadows,
+                    arcade_rgb(background), ArcadeMenuCanvas::graphics_label_x,
+                    ArcadeMenuCanvas::graphics_value_x, false))
+         open_arcade_option_color(m, state, ArcadeOptionsPage::BackgroundColor);
+-    row_count += 2;
++    row_count += 3;
+ #endif
+     return row_count;
+ #else
+@@ -14865,6 +14871,9 @@ void draw_arcade_options_detail(LauncherModel* m, ArcadeTitleState& state, const
+     ImGui::PushStyleColor(ImGuiCol_NavCursor, 0u);
+     int last = 0;
+     float extra_gap = 0;
++#ifdef ARCADE_PC_BACKGROUND
++    if (page == ArcadeOptionsPage::Graphics) extra_gap -= canvas.row;
++#endif
+     switch (page) {
+         case ArcadeOptionsPage::Audio: draw_arcade_audio(m, rows); last = 4; break;
+         case ArcadeOptionsPage::Controls: draw_arcade_controls(m, rows, state); last = 5; break;
+diff --git a/src/recomp_launcher.h b/src/recomp_launcher.h
+index f1a283b..5bf1b19 100644
+--- a/src/recomp_launcher.h
++++ b/src/recomp_launcher.h
+@@ -1588,6 +1588,7 @@ struct RecompLauncherCSettings {
+     int  arcade_scanline_intensity;
+     int  arcade_crt_intensity;
+     int  arcade_game_outlines; /* bool */
++    int  arcade_game_shadows; /* bool */
+     uint32_t arcade_game_background_rgb; /* RGB24 */
+ };
+ #define RECOMP_LAUNCHER_HAS_ZAPPER_SETTINGS 1

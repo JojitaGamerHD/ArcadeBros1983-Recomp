@@ -56,6 +56,12 @@ copia `Datos` y tu archivo `rom/game.nes` de la instalación anterior.
 - El motor gráfico de NES usa la ruta SIMD de x64 para reducir el tiempo de cálculo.
 - **Mostrar FPS** añade **INT** a 120 y 180 FPS para indicar cuántos cuadros intermedios con movimiento genera el motor por segundo.
 
+### Prueba local de sombras para Windows
+
+**Opciones → Gráficos → Sombras del juego** activa las sombras del
+escenario y los personajes desde el menú principal o la pausa. El ajuste
+funciona por separado de **Bordes del juego** y usa **Color del fondo**.
+
 ## Cambios de v1.0.6 para Windows
 
 - **Bordes del juego** añade contornos negros al escenario, los personajes, los enemigos, las monedas y los indicadores de partida. Se puede activar desde **Opciones → Gráficos** en el menú principal y en pausa.
