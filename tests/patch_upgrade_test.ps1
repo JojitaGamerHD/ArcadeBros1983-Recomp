@@ -54,20 +54,29 @@ foreach ($case in @(
         $capas.videoNativoAndroid = $videoNativo
     }
     $bordes = Join-Path $patchRoot 'arcade-pc-outlines.patch'
-    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
-    Aplicar-Parche $fixture $bordes $case[0]
-    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas -bordesPc $bordes
-    Aplicar-Parche $fixture $bordes $case[0]
+    $capasPc = @($bordes)
+    if ($case[0] -eq 'engine') {
+        $fondoPc = Join-Path $patchRoot 'arcade-pc-background.patch'
+        $mascaraPc = Join-Path $patchRoot 'arcade-pc-sprite-mask.patch'
+        $capasPc = @($fondoPc, $mascaraPc, $bordes)
+    }
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas -capasPc $capasPc
+    Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas -capasPc $capasPc
     if ($case[0] -eq 'engine') {
         $rendimientoPc = Join-Path $patchRoot 'arcade-pc-performance.patch'
-        Aplicar-Parche $fixture $rendimientoPc $case[0]
-        Aplicar-Parche $fixture $rendimientoPc $case[0]
+        $capasConRendimiento = $capasPc + $rendimientoPc
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas -capasPc $capasConRendimiento
+        Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas -capasPc $capasConRendimiento
         git -C $fixture apply --reverse $rendimientoPc
         Verificar-Comando 'Fallo la actualizacion de rendimiento desde los bordes en PC.'
     }
     git -C $fixture apply --reverse $bordes
     Verificar-Comando 'Fallo la aplicacion o la idempotencia de bordes del juego.'
     if ($case[0] -eq 'engine') {
+        git -C $fixture apply --reverse $mascaraPc
+        Verificar-Comando 'No se pudo restablecer la mascara de sprites.'
+        git -C $fixture apply --reverse $fondoPc
+        Verificar-Comando 'No se pudo restablecer la cobertura de fondo.'
         Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
         Aplicar-ParchesMenu $fixture $current $menu $ajustes $grid $case[0] $previous -diseno $diseno -filtros $filtros @capas
         git -C $fixture apply --reverse $videoNativo
