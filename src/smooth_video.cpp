@@ -37,7 +37,7 @@ int wrap_origin(int x) {
     return x < 0 ? x + width : x;
 }
 
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
 using SpriteOrder = std::array<unsigned, 64>;
 std::array<uint8_t, MaxSamples> sprite_outline;
 /* An OAM entry covers at most 8 by 16 pixels, with nine samples per pixel. */
@@ -216,7 +216,7 @@ void enlarge(const uint32_t *native, const ArcadeSmoothFrame &frame) {
     constexpr int SW = W * S;
     for (int y = 0; y < H; ++y) {
         uint32_t *first = canvas.data() + (y * S) * SW;
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
         const uint32_t *backdrop = nullptr;
         if (frame.mask[y] & 8) backdrop = frame.shadow_backdrop ? frame.shadow_backdrop : frame.backdrop;
 #else
@@ -225,7 +225,7 @@ void enlarge(const uint32_t *native, const ArcadeSmoothFrame &frame) {
         for (int x = 0; x < W; ++x) {
             const int at = y * W + x;
             uint32_t color = native[at];
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
             if (backdrop) {
                 const uint8_t hud = hud_coverage(frame, at);
                 if (frame.backdrop && hud && !(hud & ARCADE_HUD_CONTENT)) color = 0xff000000u;
@@ -268,7 +268,7 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
     uint16_t rows[64];
     row_visibility(f, rows);
     std::fill_n(occupied.data(), samples, uint8_t(0));
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     SpriteOrder order{};
     unsigned shadow_count = 0;
     if (f.backdrop) {
@@ -326,7 +326,7 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
                         /* A front OAM sprite wins sprite arbitration even
                          * when an opaque background subsequently hides it. */
                         const unsigned background_pixel = unsigned((y / S) * W + x / S);
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
                         if (hud_coverage(f, int(background_pixel))) {
                             sample = hidden_sprite;
                             continue;
@@ -338,7 +338,7 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
                         }
                         sample = uint8_t(group + 1);
                         uint32_t painted = argb;
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
                         if (f.shadow_backdrop && f.shadow_core && group)
                             shadow_casters[shadow_count++] = unsigned(pixel);
                         if (f.backdrop && sprite_outline[pixel] &&
@@ -346,7 +346,7 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
                             painted = 0xff000000u;
 #endif
                         canvas[pixel] = painted;
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
                         if (f.backdrop) draw_sprite_outline<S>(f, x, y, group, order);
 #endif
                     }
@@ -354,7 +354,7 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
             }
         }
     }
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     draw_sprite_shadows<S>(f, shadow_count);
 #endif
 }
@@ -365,13 +365,13 @@ const uint32_t *render_pair(const ArcadeSmoothFrame &from, const int dx[G + 1],
     *width = W * S;
     *height = H * S;
     if (!numerator && from.native_valid && !from.color_enabled
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
         && !from.backdrop && !from.shadow_backdrop
 #endif
     ) return from.native;
 
     enlarge<S>(from.background, from);
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     draw_backdrop_holes<S>(from, dx, dy, int(numerator));
 #endif
     draw_sprites<S>(from, dx, dy, numerator);
@@ -379,7 +379,7 @@ const uint32_t *render_pair(const ArcadeSmoothFrame &from, const int dx[G + 1],
 }
 } // namespace
 
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
 extern "C" void arcade_sprite_backdrop_masks(const uint8_t *sprites, const uint8_t groups[64],
                                              const uint8_t *hud, uint8_t *holes, uint8_t *outline) {
     std::memset(holes, 0, W * H);

@@ -5,7 +5,7 @@
 #include "player_sprite.h"
 #include "cyc_render.h"
 #include "cyc_mod.h"
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
 #include "cyc_settings.h"
 #endif
 #include <string.h>
@@ -25,7 +25,7 @@ static uint32_t colored_native[256*240];
 static bool interpolation;
 static bool pair_has_motion;
 
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
 static bool outlines_enabled;
 static bool shadows_enabled;
 static unsigned shadow_intensity = CYC_DEFAULT_SHADOW_INTENSITY;
@@ -405,7 +405,7 @@ static unsigned observe_sprite_owner(unsigned slot, const uint8_t entry[4], void
     if (layout.bonus_results)
         for (unsigned i=0;i<12*4;++i) layout.shadow[i]=cyc_mod_peek((uint16_t)(0x200+i));
     for (unsigned i=0;i<4;++i) layout.shadow[slot*4+i]=cyc_mod_peek((uint16_t)(0x200+slot*4+i));
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     return arcade_sprite_group(&layout, slot, entry);
 #else
     return arcade_player_sprite_owner(&layout,slot,entry);
@@ -494,13 +494,13 @@ void arcade_video_init(void) {
 #else
     interpolation = true;
 #endif
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     cyc_render_capture_background(interpolation || outlines_enabled || shadows_enabled);
 #else
     cyc_render_capture_background(interpolation);
 #endif
     cyc_render_set_sprite_owners(observe_sprite_owner,NULL);
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     background_frame = 0;
     backdrop_masks_frame = 0;
     shadow_backdrop_valid = false;
@@ -515,7 +515,7 @@ void arcade_video_set_interpolation(bool enabled) {
     interpolation = enabled;
     previous.valid = 0;
     from.eligible = to.eligible = 0;
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     if (!outlines_enabled && !shadows_enabled)
 #endif
         cyc_render_capture_background(enabled);
@@ -523,7 +523,7 @@ void arcade_video_set_interpolation(bool enabled) {
 
 void arcade_video_frame(void) {
     ++stats.frames;
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     background_frame = cyc_render_generation();
 #endif
     capture_player_preview(0); capture_player_preview(1);
@@ -563,7 +563,7 @@ void arcade_video_frame(void) {
         memcpy(from.group_x, previous.x, sizeof(from.group_x));
         memcpy(from.group_y, previous.y, sizeof(from.group_y));
         from.scene = previous.scene; from.eligible = 1; from.native_valid = 0;
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
         from.backdrop = NULL;
         from.shadow_backdrop = NULL;
 #endif
@@ -598,7 +598,7 @@ unsigned arcade_video_scale(void *ctx) { (void)ctx; return current_scale; }
 /* Use the winning PPU sprite pixels to preserve colors during native
  * presentation, including animation changes and rejected frame pairs. */
 static const uint32_t *present_native(int *width, int *height) {
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     if (!from.color_enabled && !from.backdrop && !from.shadow_backdrop) return NULL;
 #else
     if (!from.color_enabled) return NULL;
@@ -609,7 +609,7 @@ static const uint32_t *present_native(int *width, int *height) {
     if (from.color_enabled && arcade_recolor_native(colored_native, native,
             sprites, from.color_enabled, from.player_colors))
         picture = colored_native;
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     const uint32_t *backdrop = from.shadow_backdrop ? from.shadow_backdrop : from.backdrop;
     if (backdrop && sprites) {
         const uint8_t *background = cyc_frame_bg_opaque();
@@ -665,7 +665,7 @@ static const uint32_t *present_native(int *width, int *height) {
 const uint32_t *arcade_video_present(void *ctx, int *width, int *height) {
     (void)ctx; current_scale = 1;
     from.color_enabled = arcade_colors_current(from.player_colors);
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     const uint32_t *background = active_background();
     from.backdrop = outlines_enabled ? background : NULL;
     from.shadow_backdrop = NULL;

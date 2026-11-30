@@ -1,0 +1,170 @@
+diff --git a/src/common/arcade_frame.h b/src/common/arcade_frame.h
+--- a/src/common/arcade_frame.h
++++ b/src/common/arcade_frame.h
+@@ -26,7 +26,7 @@
+ {
+     switch (style) {
+     case ARCADE_FRAME_CLASSIC: return "CLÁSICO";
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     case ARCADE_FRAME_CABINET: return "GABINETE";
+     case ARCADE_FRAME_PIXEL: return "PIXELADO";
+     case ARCADE_FRAME_METAL: return "METÁLICO";
+@@ -109,7 +109,7 @@
+     edges[3] = right;
+ }
+ 
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+ typedef struct ArcadeFramePoint {
+     int x, y;
+ } ArcadeFramePoint;
+@@ -132,9 +132,9 @@
+     return result;
+ }
+ 
+-static inline ArcadeFrame arcade_frame_layout_style(int w, int h, int style)
+-{
+-    ArcadeFrame frame = arcade_frame_layout(w, h);
++static inline ArcadeFrame arcade_frame_layout_aspect_style(int w, int h, int ratio_w, int ratio_h, int style)
++{
++    ArcadeFrame frame = arcade_frame_layout_aspect(w, h, ratio_w, ratio_h);
+     if (style > ARCADE_FRAME_CLASSIC && style < ARCADE_FRAME_MODE_COUNT && frame.border) {
+         const int minimum = frame.outer.w < frame.outer.h ? frame.outer.w : frame.outer.h;
+         frame.border += frame.outer.h / 29;
+@@ -143,6 +143,11 @@
+         frame.inner = arcade_frame_inset(frame.outer, frame.border);
+     }
+     return frame;
++}
++
++static inline ArcadeFrame arcade_frame_layout_style(int w, int h, int style)
++{
++    return arcade_frame_layout_aspect_style(w, h, 256, 240, style);
+ }
+ 
+ static inline uint32_t arcade_frame_tint(uint32_t base, uint32_t tint, unsigned strength)
+diff --git a/src/common/backends/imgui/arcade_menu_canvas.h b/src/common/backends/imgui/arcade_menu_canvas.h
+--- a/src/common/backends/imgui/arcade_menu_canvas.h
++++ b/src/common/backends/imgui/arcade_menu_canvas.h
+@@ -111,7 +111,7 @@
+     static constexpr float body = 32.0f;
+     static constexpr float row = 32.0f;
+     static constexpr float gap = 38.0f;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     static constexpr float graphics_label_x = 588.0f;
+     static constexpr float graphics_value_x = 914.0f;
+ #else
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14233,8 +14233,9 @@
+ ArcadeFrame arcade_launcher_frame(ArcadeRect pixels, const LauncherModel* model) {
+ #if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
+     const ArcadeAspect aspect = arcade_display_aspect(model->s.arcade_display_aspect, 256, 240);
+-    return arcade_frame_layout_aspect(pixels.w, pixels.h, aspect.w, aspect.h);
+-#elif defined(ARCADE_PC_BACKGROUND)
++    return arcade_frame_layout_aspect_style(pixels.w, pixels.h, aspect.w, aspect.h,
++                                            model->s.arcade_frame_mode);
++#elif defined(ARCADE_STAGE_EFFECTS)
+     return arcade_frame_layout_style(pixels.w, pixels.h, model->s.arcade_frame_mode);
+ #else
+     (void)model;
+@@ -14245,7 +14246,7 @@
+ void draw_arcade_frame(ImDrawList* draw, const ArcadeDrawable& drawable,
+                        ArcadeFrame frame, int style, uint32_t rgb) {
+     if (!frame.border) return;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     ArcadeFrameArt art;
+     arcade_frame_art(&art, frame, style, rgb);
+     if (art.count) {
+@@ -14313,6 +14314,11 @@
+ #endif
+ 
+ constexpr float arcade_first_row = 472;
++#ifdef ARCADE_STAGE_EFFECTS
++constexpr int arcade_graphics_lift_rows = 2;
++#else
++constexpr int arcade_graphics_lift_rows = 0;
++#endif
+ 
+ int draw_arcade_menu_rows(const ArcadeTitleCanvas& canvas, const char* const* rows,
+                           int count, int& selection, bool& focus_selection,
+@@ -14577,10 +14583,7 @@
+ }
+ 
+ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleState& state) {
+-    float y = arcade_first_row;
+-#ifdef ARCADE_PC_BACKGROUND
+-    y -= 2 * rows.canvas.row;
+-#endif
++    float y = arcade_first_row - arcade_graphics_lift_rows * rows.canvas.row;
+     int aspect_rows = 0;
+     const auto option = [&](const char* label, const char* value, float at, bool enabled = true) {
+         return rows.value(label, value, at, true, enabled, 0,
+@@ -14625,7 +14628,7 @@
+     if (option("VSYNC:", arcade_yes_no(m->s.vsync != RECOMP_LAUNCHER_VSYNC_OFF),
+                y += rows.canvas.row, m->s.arcade_target_fps == 60))
+         launcher_model_toggle_vsync(m);
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     int& frame_mode = m->s.arcade_frame_mode;
+     if (frame_mode < ARCADE_FRAME_OFF || frame_mode >= ARCADE_FRAME_MODE_COUNT)
+         frame_mode = ARCADE_FRAME_OFF;
+@@ -14656,7 +14659,7 @@
+         *intensity = std::clamp(*intensity + 5 * option(label, value, y += rows.canvas.row), 0, 100);
+         ++row_count;
+     }
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     int& outlines = m->s.arcade_game_outlines;
+     if (option("BORDES DEL JUEGO:", outlines ? "ACTIVADO" : "DESACTIVADO", y += rows.canvas.row))
+         outlines = !outlines;
+@@ -14910,9 +14913,13 @@
+     ImGui::PushStyleColor(ImGuiCol_NavCursor, 0u);
+     int last = 0;
+     float extra_gap = 0;
+-#ifdef ARCADE_PC_BACKGROUND
+-    if (page == ArcadeOptionsPage::Graphics) extra_gap -= 2 * canvas.row;
++    if (page == ArcadeOptionsPage::Graphics) {
++        extra_gap -= arcade_graphics_lift_rows * canvas.row;
++#if defined(__ANDROID__) && defined(ARCADE_STAGE_EFFECTS)
++        // The aspect-ratio row needs room between the title and the footer.
++        extra_gap -= canvas.row;
+ #endif
++    }
+     switch (page) {
+         case ArcadeOptionsPage::Audio: draw_arcade_audio(m, rows); last = 4; break;
+         case ArcadeOptionsPage::Controls: draw_arcade_controls(m, rows, state); last = 5; break;
+@@ -14967,7 +14974,7 @@
+ #else
+     ImVec2 origin = vp->Pos;
+     ImVec2 size = vp->Size;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     if (style > ARCADE_FRAME_CLASSIC && frame.inner.w > 0 && frame.inner.h > 0) {
+         const ArcadeRect area = frame.inner;
+         origin = drawable.point(area.x, area.y);
+diff --git a/src/common/backends/imgui/runtime_ui_imgui.cpp b/src/common/backends/imgui/runtime_ui_imgui.cpp
+--- a/src/common/backends/imgui/runtime_ui_imgui.cpp
++++ b/src/common/backends/imgui/runtime_ui_imgui.cpp
+@@ -726,7 +726,7 @@
+         }
+         if (pause_key(item, RECOMP_RUNTIME_UI_KEY_VOLUME) ||
+             pause_key(item, "cyc.arcade.music_volume")
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+             || pause_key(item, "cyc.arcade.shadow_intensity")
+ #endif
+ #ifdef ARCADE_NATIVE_MENU
+@@ -770,7 +770,7 @@
+         canvas.draw = ImGui::GetWindowDrawList();
+         const bool graphics = std::strcmp(ui->page, "Opciones/Gráficos") == 0;
+         float panel_width = arcade_pause_side;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+         if (graphics) panel_width = 944;
+ #else
+         if (graphics) panel_width = 912;

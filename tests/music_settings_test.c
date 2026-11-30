@@ -92,6 +92,9 @@ int main(void) {
         CHECK(frame.border == cabinet.border && frame.border > classic.border);
         CHECK(frame.inner.w == frame.outer.w - 2 * frame.border &&
               frame.inner.h == frame.outer.h - 2 * frame.border);
+        const ArcadeFrame wide = arcade_frame_layout_aspect_style(960, 720, 16, 9, style);
+        CHECK(wide.outer.w == 960 && wide.outer.h == 540 && wide.outer.y == 90);
+        CHECK(wide.inner.x == wide.border && wide.inner.y == 90 + wide.border);
         ArcadeFrameArt art;
         arcade_frame_art(&art, frame, style, 0x363636u);
         CHECK(art.count > 0 && art.count <= ARCADE_FRAME_ART_QUADS);

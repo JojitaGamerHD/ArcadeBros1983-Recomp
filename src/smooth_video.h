@@ -46,7 +46,7 @@ typedef struct ArcadeSmoothFrame {
     int native_valid;
     unsigned color_enabled; /* bits 0/1: Mario/Luigi, presentation only */
     uint32_t player_colors[2][3];
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
     const uint32_t *backdrop; /* Optional 256x240 layer beneath NES pixels. */
     const uint32_t *shadow_backdrop; /* Background color with stationary terrain shadows. */
     uint32_t shadow_core, shadow_edge;
@@ -57,7 +57,7 @@ typedef struct ArcadeSmoothFrame {
 #endif
 } ArcadeSmoothFrame;
 
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
 enum { ARCADE_HUD_OUTLINE = 1, ARCADE_HUD_CONTENT = 2 };
 enum { ARCADE_SPRITE_SHADOW_X = 2, ARCADE_SPRITE_SHADOW_Y = 3 };
 

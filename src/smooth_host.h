@@ -11,7 +11,7 @@ typedef struct {
 void arcade_video_init(void);
 void arcade_video_frame(void);
 void arcade_video_set_interpolation(bool enabled);
-#ifdef ARCADE_PC_BACKGROUND
+#ifdef ARCADE_STAGE_EFFECTS
 void arcade_video_set_outlines(bool enabled);
 void arcade_video_set_shadows(bool enabled, unsigned intensity);
 void arcade_video_set_background_color(uint32_t rgb);

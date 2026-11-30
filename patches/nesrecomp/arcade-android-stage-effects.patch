@@ -1,0 +1,238 @@
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -92,7 +92,7 @@
+ #ifdef __ANDROID__
+ #include "cyc_arcade_filter_mask.h"
+ #endif
+-#if defined(__ANDROID__) || defined(ARCADE_PC_BACKGROUND)
++#if defined(__ANDROID__) || defined(ARCADE_STAGE_EFFECTS)
+ #include "smooth_host.h"
+ #endif
+ #include "native_menu.h"
+@@ -528,8 +528,8 @@
+ {
+ #ifdef __ANDROID__
+     const ArcadeAspect aspect = arcade_display_aspect(s_set.display_aspect, 256, 240);
+-    return arcade_frame_layout_aspect(w, h, aspect.w, aspect.h);
+-#elif defined(ARCADE_PC_BACKGROUND)
++    return arcade_frame_layout_aspect_style(w, h, aspect.w, aspect.h, s_set.frame_mode);
++#elif defined(ARCADE_STAGE_EFFECTS)
+     return arcade_frame_layout_style(w, h, s_set.frame_mode);
+ #else
+     return arcade_frame_layout(w, h);
+@@ -538,7 +538,7 @@
+ 
+ static bool arcade_has_frame(void)
+ {
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     if (s_set.frame_mode > ARCADE_FRAME_CLASSIC && s_set.frame_mode < ARCADE_FRAME_MODE_COUNT)
+         return true;
+ #endif
+@@ -564,7 +564,7 @@
+         const int w = picture_w(), h = logical_h();
+         const ArcadeAspect aspect = arcade_display_aspect(s_set.display_aspect, w, h);
+         const ArcadeRect drawable = {0, 0, ow, oh};
+-        const ArcadeRect area = s_set.frame_mode == 1 ? picture_frame_layout(ow, oh).inner : drawable;
++        const ArcadeRect area = arcade_has_frame() ? picture_frame_layout(ow, oh).inner : drawable;
+         const ArcadeRect picture = arcade_fit_aspect_picture(area, aspect.w, aspect.h, h, s_set.integer_scale);
+         if (picture.w > 0 && picture.h > 0) {
+             const SDL_Rect viewport = {picture.x, picture.y, picture.w, picture.h};
+@@ -591,7 +591,7 @@
+ 
+ static void apply_settings(void)
+ {
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     arcade_video_set_outlines(s_set.game_outlines != 0);
+     arcade_video_set_shadows(s_set.game_shadows != 0, (unsigned)s_set.shadow_intensity);
+     arcade_video_set_background_color(s_set.game_background_rgb);
+@@ -1478,7 +1478,7 @@
+ #endif
+ }
+ #ifdef ARCADE_NATIVE_MENU
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+ static bool draw_frame_art(ArcadeFrame frame, int style, uint32_t rgb)
+ {
+     ArcadeFrameArt art;
+@@ -1517,7 +1517,7 @@
+     SDL_RenderSetViewport(s_ren, NULL);
+ 
+     const uint32_t rgb = s_set.frame_rgb;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     if (!draw_frame_art(frame, s_set.frame_mode, rgb))
+ #endif
+     {
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -7,7 +7,7 @@
+ #ifdef ARCADE_NATIVE_MENU
+ #include "arcade_language.h"
+ #endif
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+ #include "arcade_frame.h"
+ #endif
+ 
+@@ -164,7 +164,7 @@
+             else if (eq_ci(key, "VSync")) bad = !parse_int(val, &v) || (s->vsync = v != 0, 0);
+             else if (eq_ci(key, "ShowFPS")) bad = !parse_int(val, &v) || (s->show_fps = v != 0, 0);
+             else if (eq_ci(key, "FrameMode")) {
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+                 bad = !parse_display_range(val, ARCADE_FRAME_MODE_COUNT - 1, &s->frame_mode);
+ #else
+                 if ((val[0] == '0' || val[0] == '1') && !val[1])
+@@ -178,7 +178,7 @@
+             else if (eq_ci(key, "GridIntensity")) bad = !parse_display_range(val, 100, &s->grid_intensity);
+             else if (eq_ci(key, "ScanlineIntensity")) bad = !parse_display_range(val, 100, &s->scanline_intensity);
+             else if (eq_ci(key, "CrtIntensity")) bad = !parse_display_range(val, 100, &s->crt_intensity);
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+             else if (eq_ci(key, "GameOutlines")) bad = !parse_display_range(val, 1, &s->game_outlines);
+             else if (eq_ci(key, "GameShadows")) bad = !parse_display_range(val, 1, &s->game_shadows);
+             else if (eq_ci(key, "ShadowIntensity")) bad = !parse_display_range(val, 100, &s->shadow_intensity);
+@@ -300,7 +300,7 @@
+     fprintf(f, "DisplayAspect = %d\n", s->display_aspect);
+ #endif
+     fprintf(f, "ScanlineIntensity = %d\nCrtIntensity = %d\n", s->scanline_intensity, s->crt_intensity);
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     fprintf(f, "GameOutlines = %d\n", s->game_outlines);
+     fprintf(f, "GameShadows = %d\n", s->game_shadows);
+     fprintf(f, "ShadowIntensity = %d\n", s->shadow_intensity);
+diff --git a/runner/cyc/cyc_sprite_capture.h b/runner/cyc/cyc_sprite_capture.h
+--- a/runner/cyc/cyc_sprite_capture.h
++++ b/runner/cyc/cyc_sprite_capture.h
+@@ -4,7 +4,7 @@
+ #include <stdint.h>
+ #include <string.h>
+ 
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+ enum { CYC_SPRITE_OWNER_MAX = 63 }; /* Six owner bits and two color bits. */
+ #else
+ enum { CYC_SPRITE_OWNER_MAX = 2 };
+@@ -27,7 +27,7 @@
+ }
+ static inline void cyc_sprite_capture_pixel(CycSpriteCapture *capture, unsigned owner, unsigned color)
+ {
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     /* Keep the pattern index of visible unlabelled sprites for compositing. */
+     capture->pipe[0] = owner <= CYC_SPRITE_OWNER_MAX && color > 0 && color <= 3
+ #else
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -15,7 +15,7 @@
+ #include "cyc_settings.h"
+ #include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+ #include "arcade_frame.h"
+ #endif
+ #include "cyc_diagnostics.h"
+@@ -79,7 +79,7 @@
+     io->arcade_grid_intensity = s->grid_intensity;
+     io->arcade_scanline_intensity = s->scanline_intensity;
+     io->arcade_crt_intensity = s->crt_intensity;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     io->arcade_game_outlines = s->game_outlines;
+     io->arcade_game_shadows = s->game_shadows;
+     io->arcade_shadow_intensity = s->shadow_intensity;
+@@ -129,7 +129,7 @@
+     s->show_fps = io->arcade_show_fps != 0;
+     if (arcade_aspect_valid(io->arcade_display_aspect))
+         s->display_aspect = io->arcade_display_aspect;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     if (io->arcade_frame_mode >= ARCADE_FRAME_OFF &&
+         io->arcade_frame_mode < ARCADE_FRAME_MODE_COUNT)
+ #else
+@@ -146,7 +146,7 @@
+         s->scanline_intensity = io->arcade_scanline_intensity;
+     if (io->arcade_crt_intensity >= 0 && io->arcade_crt_intensity <= 100)
+         s->crt_intensity = io->arcade_crt_intensity;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     s->game_outlines = io->arcade_game_outlines != 0;
+     s->game_shadows = io->arcade_game_shadows != 0;
+     if (io->arcade_shadow_intensity >= 0 && io->arcade_shadow_intensity <= 100)
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -9,7 +9,7 @@
+ #include "cyc_settings.h"
+ #include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+ #include "arcade_frame.h"
+ #endif
+ 
+@@ -309,12 +309,12 @@
+ {
+     static const char *const fullscreen[] = { "Ventana", "Pantalla completa" };
+     static const char *const frames[] = { "Desactivado", "Clásico"
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+         , "Gabinete", "Pixelado", "Metálico"
+ #endif
+     };
+     enum { frame_count = sizeof(frames) / sizeof(frames[0]) };
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     static const char *const outlines[] = { "DESACTIVADO", "ACTIVADO" };
+ #endif
+     static const char *const devices[] = { "Desactivado", "Teclado", "Mando" };
+@@ -381,7 +381,7 @@
+         arcade_filter_names, ARCADE_FILTER_COUNT, NULL);
+     add(ARCADE_FILTER_INTENSITY_KEY, graphics, "Intensidad", NULL,
+         RECOMP_RUNTIME_UI_INT, 0, 100, 5, NULL, 0, NULL);
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     add("cyc.arcade.game_outlines", graphics, "Bordes del juego", NULL,
+         RECOMP_RUNTIME_UI_CHOICE, 0, 1, 1, outlines, 2, NULL);
+     add("cyc.arcade.game_shadows", graphics, "Sombras del juego", NULL,
+@@ -473,7 +473,7 @@
+     }
+     else if (is_key(it, "cyc.arcade.frame_mode")) *out = s->frame_mode;
+     else if (is_key(it, "cyc.arcade.frame_rgb")) *out = (int)s->frame_rgb;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     else if (is_key(it, "cyc.arcade.game_outlines")) *out = s->game_outlines;
+     else if (is_key(it, "cyc.arcade.game_shadows")) *out = s->game_shadows;
+     else if (is_key(it, "cyc.arcade.shadow_intensity")) *out = s->shadow_intensity;
+@@ -546,14 +546,14 @@
+         return 1;
+     }
+     else if (is_key(it, "cyc.arcade.frame_mode")) {
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+         if (v < ARCADE_FRAME_OFF || v >= ARCADE_FRAME_MODE_COUNT) return 0;
+         s->frame_mode = v;
+ #else
+         s->frame_mode = v != 0;
+ #endif
+     }
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     else if (is_key(it, "cyc.arcade.game_outlines")) {
+         if (v != 0 && v != 1) return 0;
+         s->game_outlines = v;
+@@ -706,7 +706,7 @@
+     if (is_key(it, RECOMP_RUNTIME_UI_KEY_FULLSCREEN)) return 0;
+ #endif
+     if (is_key(it, "cyc.arcade.vsync")) return s_host.settings->fps_target == 60;
+-#ifdef ARCADE_PC_BACKGROUND
++#ifdef ARCADE_STAGE_EFFECTS
+     if (is_key(it, "cyc.arcade.shadow_intensity"))
+         return s_host.settings->game_shadows != 0;
+     if (is_key(it, "cyc.arcade.game_background_rgb"))
