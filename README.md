@@ -5,7 +5,7 @@
 [![Estado](https://img.shields.io/badge/estado-Completo-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 [![Plataforma](https://img.shields.io/badge/plataforma-Windows%20x64-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 
-**Windows x64 v1.0.6** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.6/ArcadeBros1983-Recomp-v1.0.6-Windows-x64.zip)
+**Windows x64 v1.0.7** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.7/ArcadeBros1983-Recomp-v1.0.7-Windows-x64.zip)
 
 **Android ARM64 1.0.5-android.6** · [Descargar APK](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.5/ArcadeBros1983-Recomp-1.0.5-android.6-arm64-v8a.apk) · [Guía de instalación y compilación](tools/android/README.md)
 
@@ -21,7 +21,7 @@ sin fines comerciales y sin afiliación con Nintendo.
 
 ## Descargar y jugar
 
-Descarga `ArcadeBros1983-Recomp-v1.0.6-Windows-x64.zip`. [Release v1.0.6 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.6)
+Descarga `ArcadeBros1983-Recomp-v1.0.7-Windows-x64.zip`. [Release v1.0.7 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.7)
 
 1. Extrae el ZIP completo en una carpeta con permiso de escritura.
 2. Guarda tu ROM compatible de Mario Bros. (NES) como `rom/game.nes` en la
@@ -49,6 +49,12 @@ La release incluye un archivo `.zip.sha256` y el paquete lleva
 
 Para actualizar, cierra el programa, extrae el ZIP en una carpeta nueva y
 copia `Datos` y tu archivo `rom/game.nes` de la instalación anterior.
+
+## Cambios de v1.0.7 para Windows
+
+- Mejor cadencia a **120 y 180 FPS** con texturas de interpolación más pequeñas y temporización de alta resolución.
+- El motor gráfico de NES usa la ruta SIMD de x64 para reducir el tiempo de cálculo.
+- **Mostrar FPS** añade **INT** a 120 y 180 FPS para indicar cuántos cuadros intermedios con movimiento genera el motor por segundo.
 
 ## Cambios de v1.0.6 para Windows
 
@@ -146,7 +152,8 @@ interpolar con precisión conservan la imagen original. La lógica y el audio
 de NES mantienen su ritmo original.
 
 **Mostrar FPS** distingue la cadencia NES de las presentaciones del motor,
-que incluyen los cuadros repetidos. Para ver todas las presentaciones,
+que incluyen los cuadros repetidos. **INT** indica los cuadros intermedios
+con movimiento por segundo. Para ver todas las presentaciones,
 Windows debe usar un modo de pantalla con una frecuencia de refresco que
 alcance el objetivo elegido. VSync se aplica con el límite de 60 FPS.
 
