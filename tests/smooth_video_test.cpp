@@ -326,6 +326,9 @@ int main() {
     CHECK(p[49*6*SW+24*6] == a->shadow_core && p[49*6*SW+32*6] == a->shadow_edge);
     CHECK(p[49*6*SW+25*6] == BG && p[49*6*SW+26*6] == BG && p[49*6*SW+27*6] == BG);
     CHECK(p[49*6*SW+50*6] == BG);
+    a->shadow_core = a->shadow_edge = 0;
+    p = render_on_test_grid(a.get(), b.get(), 1, 2, &w, &h);
+    CHECK(p && p[49*6*SW+24*6] == BG && p[40*6*SW+22*6] == RED);
 
     std::puts("PASS geometry, priority, clipping, flips, independent player colors and safe fallback.");
     return 0;

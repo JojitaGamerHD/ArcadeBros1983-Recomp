@@ -1,0 +1,251 @@
+diff --git a/runner/cyc/cyc_input.c b/runner/cyc/cyc_input.c
+index 3697a67..d84ec12 100644
+--- a/runner/cyc/cyc_input.c
++++ b/runner/cyc/cyc_input.c
+@@ -270,20 +270,26 @@ void cyc_input_eval(const CycBindings *b, const CycInputFrame *f, CycInputState
+     uint32_t pad_taken[CYC_INPUT_MAX_PADS] = { 0 };
+     int axis_taken[CYC_INPUT_MAX_PADS] = { 0 };      /* the axis bindings a held shortcut uses */
+     for (int s = 0; s < CYC_SC_COUNT; ++s) {
+-        /* Arcade exposes only these shortcuts. Hidden legacy bindings must
+-         * not steal a player's custom key, button or trigger. */
+-        if (s != CYC_SC_MENU && s != CYC_SC_FULLSCREEN) continue;
++        const bool consumes = s == CYC_SC_MENU || s == CYC_SC_FULLSCREEN;
++#ifdef ARCADE_PC_BACKGROUND
++        /* Capture can share a binding with a player's existing controls. */
++        if (!consumes && s != CYC_SC_SCREENSHOT) continue;
++#else
++        if (!consumes) continue;
++#endif
+         const CycBinding *sb = &b->shortcut[s];
+         if (key_down(f, sb->key)) {
+             out->shortcut[s] = true;
+-            if (sb->key < SDL_NUM_SCANCODES) key_taken[sb->key] = true;
++            if (consumes && sb->key < SDL_NUM_SCANCODES) key_taken[sb->key] = true;
+         }
+         for (int i = 0; i < pads; ++i) {
+             uint32_t m;
+             if (sb->pad && pad_down(f, i, sb->pad, SHORTCUT_THRESHOLD, &m)) {
+                 out->shortcut[s] = true;
+-                pad_taken[i] |= m;
+-                if (CYC_PAD_IS_AXIS(sb->pad)) axis_taken[i] = sb->pad;
++                if (consumes) {
++                    pad_taken[i] |= m;
++                    if (CYC_PAD_IS_AXIS(sb->pad)) axis_taken[i] = sb->pad;
++                }
+             }
+         }
+     }
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+index 20ef0f0..22d14a3 100644
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -585,7 +585,7 @@ static void apply_settings(void)
+ {
+ #ifdef ARCADE_PC_BACKGROUND
+     arcade_video_set_outlines(s_set.game_outlines != 0);
+-    arcade_video_set_shadows(s_set.game_shadows != 0);
++    arcade_video_set_shadows(s_set.game_shadows != 0, (unsigned)s_set.shadow_intensity);
+     arcade_video_set_background_color(s_set.game_background_rgb);
+ #endif
+     if (!s_win) return;
+@@ -766,6 +766,9 @@ static int      s_act_hold[CYC_INPUT_PLAYERS][CYC_INPUT_BUTTONS];
+ static int      s_sc_hold[CYC_SC_COUNT];
+ static char     s_ui_shot[1024];
+ static int      s_ui_shot_id = -1;
++#ifdef ARCADE_PC_BACKGROUND
++static bool     s_screenshot_requested;
++#endif
+ static char     s_toast_title[64], s_toast_body[256];
+ static bool     s_toast_up;
+ static bool menu_open(void);
+@@ -1331,6 +1334,37 @@ static bool capture_window_picture(const char *path, int w, int h)
+     return ok;
+ }
+ 
++#ifdef ARCADE_PC_BACKGROUND
++static void save_game_screenshot(void)
++{
++    static unsigned next_number;
++    char path[64];
++    for (;;) {
++        snprintf(path, sizeof(path), "cyc_shot_%04u.png", next_number++);
++        /* Claim a free name before writing, including across game instances. */
++        const HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
++        if (file != INVALID_HANDLE_VALUE) {
++            CloseHandle(file);
++            break;
++        }
++        const DWORD error = GetLastError();
++        if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS) {
++            fprintf(stderr, "cannot create screenshot %s (Windows error %lu)\n", path, (unsigned long)error);
++            return;
++        }
++    }
++    int w = 0, h = 0;
++    SDL_GetRendererOutputSize(s_ren, &w, &h);
++    if (capture_window_picture(path, w, h)) {
++        printf("saved %s\n", path);
++        fflush(stdout);
++    } else {
++        DeleteFileA(path);
++        fprintf(stderr, "cannot write screenshot %s\n", path);
++    }
++}
++#endif
++
+ static void present_shot(long frame)
+ {
+     char path[1024];
+@@ -1696,6 +1730,12 @@ static void show(bool loading, const char *toast_title, const char *toast_body)
+     if (s_set.show_fps && !menu_open())
+         arcade_fps_dibujar();
+     cyc_ui_render();
++#endif
++#ifdef ARCADE_PC_BACKGROUND
++    if (s_screenshot_requested) {
++        s_screenshot_requested = false;
++        save_game_screenshot();
++    }
+ #endif
+     if (s_ui_shot_id >= 0) {
+         /* the TCP server's `screenshot layer ui`: everything drawn this frame */
+@@ -1914,7 +1954,12 @@ cyc_sdl_return_to_launcher = false;
+     uint64_t audio_samples_produced = 0, audio_samples_queued = 0;
+     uint64_t native_mark = cyc_run_native_cycles;
+     uint64_t cycles_mark = cyc_cycle_count();
+-    int frames = 0, shot = 0;
++    int frames = 0;
++#ifdef ARCADE_PC_BACKGROUND
++    s_screenshot_requested = false;
++#else
++    int shot = 0;
++#endif
+     long loops = 0;
+     bool prev[CYC_SC_COUNT] = { false };
+     bool hold_input = false;     /* after the menu closes: until every key is up */
+@@ -2027,11 +2072,15 @@ cyc_sdl_return_to_launcher = false;
+ #endif
+ /* Modo arcade: F8 y F9 no permiten guardar ni cargar partidas. */;
+         if (edge[CYC_SC_SCREENSHOT]) {
++#ifdef ARCADE_PC_BACKGROUND
++            s_screenshot_requested = true;
++#else
+             char name[64];
+             int pw, ph;
+             const uint32_t *pic = picture(&pw, &ph);
+             snprintf(name, sizeof(name), "cyc_shot_%04d.png", shot++);
+             if (cyc_write_png(name, pic, pw, ph)) printf("saved %s\n", name);
++#endif
+         }
+         open = menu_open();
+         if (was_open && !open) {
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+index 4f90027..02a50b5 100644
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -27,6 +27,7 @@ void cyc_settings_default(CycSettings *s)
+     s->show_fps = 0;
+     s->frame_rgb = CYC_DEFAULT_FRAME_RGB;
+     s->game_background_rgb = CYC_DEFAULT_GAME_BACKGROUND_RGB;
++    s->shadow_intensity = CYC_DEFAULT_SHADOW_INTENSITY;
+     s->grid_intensity = 35;
+     s->scanline_intensity = 35;
+     s->crt_intensity = 35;
+@@ -177,6 +178,7 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
+ #ifdef ARCADE_PC_BACKGROUND
+             else if (eq_ci(key, "GameOutlines")) bad = !parse_display_range(val, 1, &s->game_outlines);
+             else if (eq_ci(key, "GameShadows")) bad = !parse_display_range(val, 1, &s->game_shadows);
++            else if (eq_ci(key, "ShadowIntensity")) bad = !parse_display_range(val, 100, &s->shadow_intensity);
+             else if (eq_ci(key, "GameBackgroundColor")) bad = !parse_rgb24(val, &s->game_background_rgb);
+ #endif
+             else if (eq_ci(key, "TargetFPS")) {
+@@ -290,6 +292,7 @@ bool cyc_settings_save(const CycSettings *s, const char *path, const CycSettings
+ #ifdef ARCADE_PC_BACKGROUND
+     fprintf(f, "GameOutlines = %d\n", s->game_outlines);
+     fprintf(f, "GameShadows = %d\n", s->game_shadows);
++    fprintf(f, "ShadowIntensity = %d\n", s->shadow_intensity);
+     fprintf(f, "GameBackgroundColor = #%06X\n", (unsigned)s->game_background_rgb);
+ #endif
+     fprintf(f, "TargetFPS = %d\n", s->fps_target);
+diff --git a/runner/cyc/cyc_settings.h b/runner/cyc/cyc_settings.h
+index 765c017..2bbd41a 100644
+--- a/runner/cyc/cyc_settings.h
++++ b/runner/cyc/cyc_settings.h
+@@ -33,6 +33,7 @@ extern "C" {
+ 
+ #define CYC_DEFAULT_FRAME_RGB UINT32_C(0xFFB02B)
+ #define CYC_DEFAULT_GAME_BACKGROUND_RGB UINT32_C(0x191919)
++#define CYC_DEFAULT_SHADOW_INTENSITY 60
+ 
+ typedef struct CycSettings {
+     int  window_scale;      /* 1..8 */
+@@ -49,6 +50,7 @@ typedef struct CycSettings {
+     int  crt_intensity;
+     int  game_outlines;     /* bool: outlined terrain and sprites */
+     int  game_shadows;      /* bool: cast shadows on the backdrop */
++    int  shadow_intensity;  /* 0..100 */
+     uint32_t game_background_rgb; /* RGB24 */
+     int  fps_target;        /* 60, 120, 180 */
+     int  vsync;             /* bool: sync presents to the display refresh */
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+index 7207d36..8bff42b 100644
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -80,6 +80,7 @@ static void to_launcher(const CycSettings *s, RecompLauncherCSettings *io, const
+ #ifdef ARCADE_PC_BACKGROUND
+     io->arcade_game_outlines = s->game_outlines;
+     io->arcade_game_shadows = s->game_shadows;
++    io->arcade_shadow_intensity = s->shadow_intensity;
+     io->arcade_game_background_rgb = s->game_background_rgb;
+ #endif
+     io->arcade_target_fps = s->fps_target;
+@@ -145,6 +146,8 @@ static void from_launcher(const RecompLauncherCSettings *io, CycSettings *s, con
+ #ifdef ARCADE_PC_BACKGROUND
+     s->game_outlines = io->arcade_game_outlines != 0;
+     s->game_shadows = io->arcade_game_shadows != 0;
++    if (io->arcade_shadow_intensity >= 0 && io->arcade_shadow_intensity <= 100)
++        s->shadow_intensity = io->arcade_shadow_intensity;
+     if (io->arcade_game_background_rgb <= UINT32_C(0xFFFFFF))
+         s->game_background_rgb = io->arcade_game_background_rgb;
+ #endif
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+index 9582b48..c1490b8 100644
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -384,6 +384,8 @@ static void arcade_pause_options(const CycHostExtras *extras)
+         RECOMP_RUNTIME_UI_CHOICE, 0, 1, 1, outlines, 2, NULL);
+     add("cyc.arcade.game_shadows", graphics, "Sombras del juego", NULL,
+         RECOMP_RUNTIME_UI_CHOICE, 0, 1, 1, outlines, 2, NULL);
++    add("cyc.arcade.shadow_intensity", graphics, "Nivel de sombras", NULL,
++        RECOMP_RUNTIME_UI_INT, 0, 100, 5, NULL, 0, NULL);
+     add("cyc.arcade.game_background_rgb", graphics, "Color del fondo", NULL,
+         RECOMP_RUNTIME_UI_COLOR, 0, 0xffffff, 1, NULL, 0, NULL);
+ #endif
+@@ -467,6 +469,7 @@ static int get_value(void *ctx, const RecompRuntimeUiItem *it, int *out)
+ #ifdef ARCADE_PC_BACKGROUND
+     else if (is_key(it, "cyc.arcade.game_outlines")) *out = s->game_outlines;
+     else if (is_key(it, "cyc.arcade.game_shadows")) *out = s->game_shadows;
++    else if (is_key(it, "cyc.arcade.shadow_intensity")) *out = s->shadow_intensity;
+     else if (is_key(it, "cyc.arcade.game_background_rgb")) *out = (int)s->game_background_rgb;
+ #endif
+ #endif
+@@ -547,6 +550,10 @@ static int set_value(void *ctx, const RecompRuntimeUiItem *it, int v)
+         if (v != 0 && v != 1) return 0;
+         s->game_shadows = v;
+     }
++    else if (is_key(it, "cyc.arcade.shadow_intensity")) {
++        if (v < 0 || v > 100) return 0;
++        s->shadow_intensity = v;
++    }
+     else if (is_key(it, "cyc.arcade.game_background_rgb")) {
+         if (v < 0 || v > 0xffffff) return 0;
+         s->game_background_rgb = (uint32_t)v;
+@@ -688,6 +695,8 @@ static int is_enabled(void *ctx, const RecompRuntimeUiItem *it)
+ #endif
+     if (is_key(it, "cyc.arcade.vsync")) return s_host.settings->fps_target == 60;
+ #ifdef ARCADE_PC_BACKGROUND
++    if (is_key(it, "cyc.arcade.shadow_intensity"))
++        return s_host.settings->game_shadows != 0;
+     if (is_key(it, "cyc.arcade.game_background_rgb"))
+         return s_host.settings->game_outlines || s_host.settings->game_shadows;
+ #endif

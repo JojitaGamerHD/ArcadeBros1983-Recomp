@@ -61,10 +61,15 @@ copia `Datos` y tu archivo `rom/game.nes` de la instalación anterior.
 **Opciones → Gráficos → Sombras del juego** activa las sombras del
 escenario y los personajes desde el menú principal o la pausa. El ajuste
 funciona por separado de **Bordes del juego** y usa **Color del fondo**.
+**Nivel de sombras** permite ajustar el contraste de 0 a 100 %.
+El valor inicial de 60 % corresponde al aspecto de la primera prueba.
 
 **Opciones → Gráficos → Marco** incluye Gabinete con bisel profundo,
 Pixelado con doble línea y esquinas escalonadas, y Metálico con remaches.
 Los tres usan **Color marco** y la misma geometría en el menú y en partida.
+
+En PC, **F12** guarda una captura de la ventana con el marco, el filtro y el
+marcador en un archivo `cyc_shot_*.png` dentro de `Datos`.
 
 ## Cambios de v1.0.6 para Windows
 

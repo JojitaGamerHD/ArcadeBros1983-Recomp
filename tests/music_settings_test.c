@@ -1,6 +1,7 @@
 #include "cyc_settings.h"
 #include "cyc_arcade_filter.h"
 #include "arcade_frame.h"
+#include "SDL_scancode.h"
 #include <stdio.h>
 #include <string.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); return 1; } } while(0)
@@ -11,6 +12,7 @@ int main(void) {
     CHECK(s.frame_mode == 0 && s.frame_rgb == 0xFFB02Bu);
     CHECK(s.visual_filter == 0 && s.grid_intensity == 35);
     CHECK(s.game_outlines == 0 && s.game_shadows == 0);
+    CHECK(s.shadow_intensity == 60);
     CHECK(s.game_background_rgb == 0x191919u);
     CHECK(s.scanline_intensity == 35 && s.crt_intensity == 35);
     s.music_enabled = 1; s.music_volume = 64;
@@ -20,6 +22,7 @@ int main(void) {
     s.scanline_intensity = 20; s.crt_intensity = 55;
     s.game_outlines = 1;
     s.game_shadows = 1;
+    s.shadow_intensity = 75;
     s.game_background_rgb = 0x264867u;
     CHECK(cyc_settings_save(&s, "music-settings-test.ini", NULL));
     cyc_settings_default(&loaded);
@@ -30,6 +33,7 @@ int main(void) {
     CHECK(loaded.visual_filter == ARCADE_FILTER_CRT && loaded.grid_intensity == 76);
     CHECK(loaded.scanline_intensity == 20 && loaded.crt_intensity == 55);
     CHECK(loaded.game_outlines == 1 && loaded.game_shadows == 1);
+    CHECK(loaded.shadow_intensity == 75);
     CHECK(loaded.game_background_rgb == 0x264867u);
     FILE *f = fopen("music-settings-test.ini", "wb"); CHECK(f);
     fputs("[Audio]\nMusicEnabled = 0\nMusicVolume = 999\n", f); fclose(f);
@@ -44,12 +48,14 @@ int main(void) {
           "VisualFilter = 4294967296\nGridIntensity = 101\n"
           "ScanlineIntensity = -1\nCrtIntensity = 101\nGameOutlines = 2\n"
           "GameShadows = -1\n"
+          "ShadowIntensity = 101\n"
           "GameBackgroundColor = #12ZZ56\n", f); fclose(f);
     CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", NULL, NULL));
     CHECK(loaded.frame_mode == 1 && loaded.frame_rgb == 0x123ABCu);
     CHECK(loaded.visual_filter == ARCADE_FILTER_CRT && loaded.grid_intensity == 76);
     CHECK(loaded.scanline_intensity == 20 && loaded.crt_intensity == 55);
     CHECK(loaded.game_outlines == 1 && loaded.game_shadows == 1);
+    CHECK(loaded.shadow_intensity == 75);
     CHECK(loaded.game_background_rgb == 0x264867u);
     f = fopen("music-settings-test.ini", "wb"); CHECK(f);
     fputs("[Display]\nFrameMode = 0\nFrameColor = #000000\n"
@@ -60,6 +66,7 @@ int main(void) {
     CHECK(loaded.visual_filter == ARCADE_FILTER_GRID && loaded.grid_intensity == 0);
     CHECK(loaded.scanline_intensity == 35 && loaded.crt_intensity == 35);
     CHECK(loaded.game_outlines == 0 && loaded.game_shadows == 0);
+    CHECK(loaded.shadow_intensity == 60);
     CHECK(loaded.game_background_rgb == 0x191919u);
     const char *const frame_names[] = {"NO", "CLÁSICO", "GABINETE", "PIXELADO", "METÁLICO"};
     for (int style = ARCADE_FRAME_OFF; style < ARCADE_FRAME_MODE_COUNT; ++style)
@@ -99,6 +106,13 @@ int main(void) {
     CHECK(!memcmp(expanded, expected, sizeof(expanded)));
     CHECK(!arcade_sharp_fractional(1024, 960, 256, 240));
     CHECK(arcade_sharp_fractional(1000, 938, 256, 240));
+    uint8_t keys[SDL_NUM_SCANCODES] = {0};
+    keys[SDL_SCANCODE_F12] = 1;
+    const CycInputFrame input = { .keys = keys, .key_count = SDL_NUM_SCANCODES };
+    CycInputState controls;
+    loaded.bind.button[0][0].key = SDL_SCANCODE_F12;
+    cyc_input_eval(&loaded.bind, &input, &controls);
+    CHECK(controls.shortcut[CYC_SC_SCREENSHOT] && (controls.buttons[0] & 0x80u));
     remove("music-settings-test.ini");
     puts("PASS audio, filter preferences, older Grid settings and sharp-scaling geometry.");
     return 0;

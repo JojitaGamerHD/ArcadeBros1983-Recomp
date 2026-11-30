@@ -339,7 +339,8 @@ void draw_sprites(const ArcadeSmoothFrame &f, const int dx[G + 1],
                         sample = uint8_t(group + 1);
                         uint32_t painted = argb;
 #ifdef ARCADE_PC_BACKGROUND
-                        if (f.shadow_backdrop && group) shadow_casters[shadow_count++] = unsigned(pixel);
+                        if (f.shadow_backdrop && f.shadow_core && group)
+                            shadow_casters[shadow_count++] = unsigned(pixel);
                         if (f.backdrop && sprite_outline[pixel] &&
                             outline_in_front(sprite_outline[pixel] - 1, group, order))
                             painted = 0xff000000u;

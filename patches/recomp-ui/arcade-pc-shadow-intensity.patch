@@ -1,0 +1,67 @@
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+index 9d302dc..bba9cdb 100644
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14574,7 +14574,7 @@ void open_arcade_option_color(LauncherModel* m, ArcadeTitleState& state, ArcadeO
+ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleState& state) {
+     float y = arcade_first_row;
+ #ifdef ARCADE_PC_BACKGROUND
+-    y -= rows.canvas.row;
++    y -= 2 * rows.canvas.row;
+ #endif
+     int aspect_rows = 0;
+     const auto option = [&](const char* label, const char* value, float at, bool enabled = true) {
+@@ -14658,13 +14658,17 @@ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleS
+     int& shadows = m->s.arcade_game_shadows;
+     if (option("SOMBRAS DEL JUEGO:", shadows ? "ACTIVADO" : "DESACTIVADO", y += rows.canvas.row))
+         shadows = !shadows;
++    int& shadow_intensity = m->s.arcade_shadow_intensity;
++    arcade_percent(value, shadow_intensity);
++    const int shadow_delta = option("NIVEL DE SOMBRAS:", value, y += rows.canvas.row, shadows != 0);
++    shadow_intensity = std::clamp(shadow_intensity + 5 * shadow_delta, 0, 100);
+     const uint32_t background = m->s.arcade_game_background_rgb;
+     std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(background));
+     if (rows.value("COLOR DEL FONDO:", value, y + rows.canvas.row, true, outlines || shadows,
+                    arcade_rgb(background), ArcadeMenuCanvas::graphics_label_x,
+                    ArcadeMenuCanvas::graphics_value_x, false))
+         open_arcade_option_color(m, state, ArcadeOptionsPage::BackgroundColor);
+-    row_count += 3;
++    row_count += 4;
+ #endif
+     return row_count;
+ #else
+@@ -14902,7 +14906,7 @@ void draw_arcade_options_detail(LauncherModel* m, ArcadeTitleState& state, const
+     int last = 0;
+     float extra_gap = 0;
+ #ifdef ARCADE_PC_BACKGROUND
+-    if (page == ArcadeOptionsPage::Graphics) extra_gap -= canvas.row;
++    if (page == ArcadeOptionsPage::Graphics) extra_gap -= 2 * canvas.row;
+ #endif
+     switch (page) {
+         case ArcadeOptionsPage::Audio: draw_arcade_audio(m, rows); last = 4; break;
+diff --git a/src/common/backends/imgui/runtime_ui_imgui.cpp b/src/common/backends/imgui/runtime_ui_imgui.cpp
+index 31b902a..a1ea5fb 100644
+--- a/src/common/backends/imgui/runtime_ui_imgui.cpp
++++ b/src/common/backends/imgui/runtime_ui_imgui.cpp
+@@ -726,6 +726,9 @@ void pause_value(RecompRuntimeUi* ui, const RecompRuntimeUiItem* item,
+         }
+         if (pause_key(item, RECOMP_RUNTIME_UI_KEY_VOLUME) ||
+             pause_key(item, "cyc.arcade.music_volume")
++#ifdef ARCADE_PC_BACKGROUND
++            || pause_key(item, "cyc.arcade.shadow_intensity")
++#endif
+ #ifdef ARCADE_NATIVE_MENU
+             || pause_key(item, ARCADE_FILTER_INTENSITY_KEY)
+ #endif
+diff --git a/src/recomp_launcher.h b/src/recomp_launcher.h
+index 6e045f5..d0167b8 100644
+--- a/src/recomp_launcher.h
++++ b/src/recomp_launcher.h
+@@ -1589,6 +1589,7 @@ struct RecompLauncherCSettings {
+     int  arcade_crt_intensity;
+     int  arcade_game_outlines; /* bool */
+     int  arcade_game_shadows; /* bool */
++    int  arcade_shadow_intensity; /* 0..100 */
+     uint32_t arcade_game_background_rgb; /* RGB24 */
+ };
+ #define RECOMP_LAUNCHER_HAS_ZAPPER_SETTINGS 1

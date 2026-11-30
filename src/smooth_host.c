@@ -28,6 +28,7 @@ static bool pair_has_motion;
 #ifdef ARCADE_PC_BACKGROUND
 static bool outlines_enabled;
 static bool shadows_enabled;
+static unsigned shadow_intensity = CYC_DEFAULT_SHADOW_INTENSITY;
 static uint32_t game_background[ARCADE_SMOOTH_PIXELS];
 static uint32_t shadow_backdrop[ARCADE_SMOOTH_PIXELS];
 static uint32_t composed_native[ARCADE_SMOOTH_PIXELS];
@@ -52,9 +53,11 @@ void arcade_video_set_outlines(bool enabled) {
     if (!interpolation && background_frame) cyc_render_capture_background(enabled || shadows_enabled);
 }
 
-void arcade_video_set_shadows(bool enabled) {
-    if (shadows_enabled == enabled) return;
+void arcade_video_set_shadows(bool enabled, unsigned intensity) {
+    if (intensity > 100) intensity = 100;
+    if (shadows_enabled == enabled && shadow_intensity == intensity) return;
     shadows_enabled = enabled;
+    shadow_intensity = intensity;
     shadow_backdrop_valid = false;
     backdrop_masks_frame = 0;
     if (!interpolation && background_frame) cyc_render_capture_background(enabled || outlines_enabled);
@@ -214,7 +217,7 @@ static void protect_hud_outline(const uint8_t *native_bg, int y, unsigned x, uns
 
 static void protect_terrain_span(int y, unsigned x, unsigned length) {
     protect_outlined_span(backdrop_tiles, y, x, length);
-    if (shadows_enabled)
+    if (shadows_enabled && shadow_intensity)
         memset(shadow_terrain + y * ARCADE_SMOOTH_WIDTH + x, 1, length);
 }
 
@@ -294,7 +297,7 @@ static void capture_backdrop_tiles(void) {
     memset(backdrop_tiles, 0, sizeof(backdrop_tiles));
     memset(backdrop_terrain, 0, sizeof(backdrop_terrain));
     memset(backdrop_hud, 0, sizeof(backdrop_hud));
-    if (shadows_enabled) memset(shadow_terrain, 0, sizeof(shadow_terrain));
+    if (shadows_enabled && shadow_intensity) memset(shadow_terrain, 0, sizeof(shadow_terrain));
     for (int y = 0; y < ARCADE_SMOOTH_HEIGHT; ++y) {
         const unsigned tile_row = lines[y].v & 0x03E0;
         if (!(lines[y].mask & 8) || tile_row >= 960) continue;
@@ -337,7 +340,10 @@ static void capture_backdrop_tiles(void) {
     protect_bonus_timer(lines);
 }
 
-static uint32_t shade(uint32_t color, unsigned brightness) {
+static uint32_t shade(uint32_t color, unsigned default_brightness) {
+    /* The 60% setting reproduces the original shadow colors. */
+    const unsigned darkness = (256u - default_brightness) * shadow_intensity / CYC_DEFAULT_SHADOW_INTENSITY;
+    const unsigned brightness = 256u - darkness;
     const uint32_t rb = ((color & 0xFF00FFu) * brightness >> 8) & 0xFF00FFu;
     const uint32_t g = ((color & 0xFF00u) * brightness >> 8) & 0xFF00u;
     return 0xFF000000u | rb | g;
@@ -641,7 +647,7 @@ static const uint32_t *present_native(int *width, int *height) {
                 else if (hud || background[i] || sprites[i] || backdrop_tiles[i] ||
                          backdrop_sprite_holes[i])
                     composed_native[i] = foreground[i];
-                else if (from.shadow_backdrop)
+                else if (from.shadow_core)
                     composed_native[i] = native_shadow_color(sprites, i - begin, (unsigned)y, backdrop[i]);
                 else
                     composed_native[i] = backdrop[i];
@@ -663,6 +669,7 @@ const uint32_t *arcade_video_present(void *ctx, int *width, int *height) {
     const uint32_t *background = active_background();
     from.backdrop = outlines_enabled ? background : NULL;
     from.shadow_backdrop = NULL;
+    from.shadow_core = from.shadow_edge = 0;
     if (background) {
         if (backdrop_masks_frame != background_frame) {
             capture_backdrop_tiles();
@@ -671,7 +678,7 @@ const uint32_t *arcade_video_present(void *ctx, int *width, int *height) {
                 groups[slot] = (uint8_t)cyc_render_sprite_owner(slot);
             arcade_sprite_backdrop_masks(cyc_render_sprite_pixels(), groups, backdrop_hud,
                                          backdrop_sprite_holes, backdrop_sprite_outline);
-            if (shadows_enabled) capture_terrain_shadows();
+            if (shadows_enabled && shadow_intensity) capture_terrain_shadows();
             backdrop_masks_frame = background_frame;
         }
         from.backdrop_tiles = backdrop_tiles;
@@ -679,9 +686,11 @@ const uint32_t *arcade_video_present(void *ctx, int *width, int *height) {
         from.backdrop_hud = backdrop_hud;
         from.backdrop_sprite_holes = backdrop_sprite_holes;
         if (shadows_enabled) {
-            from.shadow_backdrop = shadow_backdrop;
-            from.shadow_core = shade(background[0], 137u);
-            from.shadow_edge = shade(background[0], 192u);
+            from.shadow_backdrop = shadow_intensity ? shadow_backdrop : background;
+            if (shadow_intensity) {
+                from.shadow_core = shade(background[0], 137u);
+                from.shadow_edge = shade(background[0], 192u);
+            }
         }
     }
 #endif
