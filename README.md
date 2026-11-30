@@ -5,7 +5,7 @@
 [![Estado](https://img.shields.io/badge/estado-Completo-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 [![Plataforma](https://img.shields.io/badge/plataforma-Windows%20x64-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 
-**Windows x64 v1.0.7** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.7/ArcadeBros1983-Recomp-v1.0.7-Windows-x64.zip)
+**Windows x64 v1.0.8** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.8/ArcadeBros1983-Recomp-v1.0.8-Windows-x64.zip)
 
 **Android ARM64 1.0.5-android.6** · [Descargar APK](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.5/ArcadeBros1983-Recomp-1.0.5-android.6-arm64-v8a.apk) · [Guía de instalación y compilación](tools/android/README.md)
 
@@ -21,7 +21,7 @@ sin fines comerciales y sin afiliación con Nintendo.
 
 ## Descargar y jugar
 
-Descarga `ArcadeBros1983-Recomp-v1.0.7-Windows-x64.zip`. [Release v1.0.7 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.7)
+Descarga `ArcadeBros1983-Recomp-v1.0.8-Windows-x64.zip`. [Release v1.0.8 y archivo SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.8)
 
 1. Extrae el ZIP completo en una carpeta con permiso de escritura.
 2. Guarda tu ROM compatible de Mario Bros. (NES) como `rom/game.nes` en la
@@ -50,26 +50,17 @@ La release incluye un archivo `.zip.sha256` y el paquete lleva
 Para actualizar, cierra el programa, extrae el ZIP en una carpeta nueva y
 copia `Datos` y tu archivo `rom/game.nes` de la instalación anterior.
 
+## Cambios de v1.0.8 para Windows
+
+- **Sombras del juego** añade sombras al escenario y los personajes. **Nivel de sombras** permite ajustar su intensidad de 0 a 100 %, con un valor inicial de 60 %.
+- **Marco** incluye tres diseños nuevos, Gabinete, Pixelado y Metálico. Puedes cambiar el color y elegir el mismo diseño desde el menú principal y la pausa.
+- **F12** guarda una captura de la ventana con el marco, el filtro y el marcador en un archivo `cyc_shot_*.png` dentro de `Datos`.
+
 ## Cambios de v1.0.7 para Windows
 
 - Mejor cadencia a **120 y 180 FPS** con texturas de interpolación más pequeñas y temporización de alta resolución.
 - El motor gráfico de NES usa la ruta SIMD de x64 para reducir el tiempo de cálculo.
 - **Mostrar FPS** añade **INT** a 120 y 180 FPS para indicar cuántos cuadros intermedios con movimiento genera el motor por segundo.
-
-### Prueba local de sombras y marcos para Windows
-
-**Opciones → Gráficos → Sombras del juego** activa las sombras del
-escenario y los personajes desde el menú principal o la pausa. El ajuste
-funciona por separado de **Bordes del juego** y usa **Color del fondo**.
-**Nivel de sombras** permite ajustar el contraste de 0 a 100 %.
-El valor inicial de 60 % corresponde al aspecto de la primera prueba.
-
-**Opciones → Gráficos → Marco** incluye Gabinete con bisel profundo,
-Pixelado con doble línea y esquinas escalonadas, y Metálico con remaches.
-Los tres usan **Color marco** y la misma geometría en el menú y en partida.
-
-En PC, **F12** guarda una captura de la ventana con el marco, el filtro y el
-marcador en un archivo `cyc_shot_*.png` dentro de `Datos`.
 
 ## Cambios de v1.0.6 para Windows
 

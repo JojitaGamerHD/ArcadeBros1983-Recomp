@@ -33,9 +33,13 @@ y los mandos antes de importar la ROM.
 Esc abre el cuadro de pausa sobre la partida. Desde allí puedes reanudar,
 abrir Opciones, volver al menú principal o cerrar el juego. F11 cambia
 la pantalla completa.
-En Gráficos puedes activar el Marco clásico y cambiar su color. El marco
-viene desactivado. Sigue la proporción de la imagen original de 256 × 240
-píxeles y deja espacio para los cuatro lados dentro de la ventana.
+En Gráficos puedes elegir el marco Clásico, Gabinete, Pixelado o Metálico
+y cambiar su color. El marco viene desactivado. Sigue la proporción de
+la imagen original de 256 × 240 píxeles y deja espacio para los cuatro
+lados dentro de la ventana.
+Sombras del juego añade sombras al escenario y los personajes. Nivel de
+sombras ajusta su intensidad de 0 a 100 %, con un valor inicial de 60 %.
+F12 guarda la ventana completa con sus efectos en un PNG dentro de Datos.
 En Gráficos > Filtro visual puedes elegir Grid, Scanlines, CRT o Nítido
 para la partida y la demo. Grid, Scanlines y CRT guardan su intensidad
 por separado. La cuadrícula y las líneas aparecen desde 2× de escala.
