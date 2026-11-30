@@ -1,0 +1,67 @@
+diff --git a/src/common/arcade_frame.h b/src/common/arcade_frame.h
+index ef01917..6687503 100644
+--- a/src/common/arcade_frame.h
++++ b/src/common/arcade_frame.h
+@@ -22,6 +22,19 @@ enum ArcadeFrameMode {
+     ARCADE_FRAME_MODE_COUNT
+ };
+ 
++static inline const char *arcade_frame_name(int style)
++{
++    switch (style) {
++    case ARCADE_FRAME_CLASSIC: return "CLÁSICO";
++#ifdef ARCADE_PC_BACKGROUND
++    case ARCADE_FRAME_CABINET: return "GABINETE";
++    case ARCADE_FRAME_PIXEL: return "PIXELADO";
++    case ARCADE_FRAME_METAL: return "METÁLICO";
++#endif
++    default: return "NO";
++    }
++}
++
+ static inline ArcadeRect arcade_fit_picture(ArcadeRect area, int w, int h, int integer_scale)
+ {
+     ArcadeRect result = {area.x, area.y, 0, 0};
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+index 033f43a..9d302dc 100644
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14621,15 +14621,13 @@ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleS
+                y += rows.canvas.row, m->s.arcade_target_fps == 60))
+         launcher_model_toggle_vsync(m);
+ #ifdef ARCADE_PC_BACKGROUND
+-    constexpr const char* frame_names[] = {"NO", "CLÁSICO", "GABINETE", "PIXELADO", "METÁLICO"};
+-    static_assert(std::size(frame_names) == ARCADE_FRAME_MODE_COUNT);
+     int& frame_mode = m->s.arcade_frame_mode;
+     if (frame_mode < ARCADE_FRAME_OFF || frame_mode >= ARCADE_FRAME_MODE_COUNT)
+         frame_mode = ARCADE_FRAME_OFF;
+-    const int frame_shift = option("MARCO:", frame_names[frame_mode], y += rows.canvas.row);
++    const int frame_shift = option("MARCO:", arcade_frame_name(frame_mode), y += rows.canvas.row);
+     frame_mode = (frame_mode + frame_shift + ARCADE_FRAME_MODE_COUNT) % ARCADE_FRAME_MODE_COUNT;
+ #else
+-    if (option("MARCO:", m->s.arcade_frame_mode ? "CLÁSICO" : "NO", y += rows.canvas.row))
++    if (option("MARCO:", arcade_frame_name(m->s.arcade_frame_mode), y += rows.canvas.row))
+         m->s.arcade_frame_mode = !m->s.arcade_frame_mode;
+ #endif
+     std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(m->s.arcade_frame_rgb));
+diff --git a/src/common/backends/imgui/runtime_ui_imgui.cpp b/src/common/backends/imgui/runtime_ui_imgui.cpp
+index dd9dced..31b902a 100644
+--- a/src/common/backends/imgui/runtime_ui_imgui.cpp
++++ b/src/common/backends/imgui/runtime_ui_imgui.cpp
+@@ -4,6 +4,7 @@
+ #include "recomp_runtime_ui_internal.h"
+ #include "launcher_theme.h"
+ #include "arcade_color_disc.h"
++#include "arcade_frame.h"
+ #include "arcade_menu_canvas.h"
+ #ifdef ARCADE_NATIVE_MENU
+ #include "cyc_arcade_filter.h"
+@@ -716,7 +717,7 @@ void pause_value(RecompRuntimeUi* ui, const RecompRuntimeUiItem* item,
+             return;
+         }
+         if (pause_key(item, "cyc.arcade.frame_mode")) {
+-            std::snprintf(out, sizeof(out), "%s", value ? "CLÁSICO" : "NO");
++            std::snprintf(out, sizeof(out), "%s", arcade_frame_name(value));
+             return;
+         }
+         if (pause_key(item, "cyc.arcade.target_fps")) {

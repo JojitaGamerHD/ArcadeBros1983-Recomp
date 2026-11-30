@@ -2,6 +2,7 @@
 #include "cyc_arcade_filter.h"
 #include "arcade_frame.h"
 #include <stdio.h>
+#include <string.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); return 1; } } while(0)
 int main(void) {
     CycSettings s, loaded;
@@ -60,6 +61,11 @@ int main(void) {
     CHECK(loaded.scanline_intensity == 35 && loaded.crt_intensity == 35);
     CHECK(loaded.game_outlines == 0 && loaded.game_shadows == 0);
     CHECK(loaded.game_background_rgb == 0x191919u);
+    const char *const frame_names[] = {"NO", "CLÁSICO", "GABINETE", "PIXELADO", "METÁLICO"};
+    for (int style = ARCADE_FRAME_OFF; style < ARCADE_FRAME_MODE_COUNT; ++style)
+        CHECK(!strcmp(arcade_frame_name(style), frame_names[style]));
+    CHECK(!strcmp(arcade_frame_name(-1), "NO"));
+    CHECK(!strcmp(arcade_frame_name(ARCADE_FRAME_MODE_COUNT), "NO"));
     for (int style = ARCADE_FRAME_CABINET; style < ARCADE_FRAME_MODE_COUNT; ++style) {
         s.frame_mode = style;
         CHECK(cyc_settings_save(&s, "music-settings-test.ini", NULL));
