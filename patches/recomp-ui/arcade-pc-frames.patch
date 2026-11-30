@@ -1,0 +1,303 @@
+diff --git a/src/common/arcade_frame.h b/src/common/arcade_frame.h
+index ba5045e..ef01917 100644
+--- a/src/common/arcade_frame.h
++++ b/src/common/arcade_frame.h
+@@ -13,6 +13,15 @@ typedef struct ArcadeFrame {
+     int border;
+ } ArcadeFrame;
+ 
++enum ArcadeFrameMode {
++    ARCADE_FRAME_OFF,
++    ARCADE_FRAME_CLASSIC,
++    ARCADE_FRAME_CABINET,
++    ARCADE_FRAME_PIXEL,
++    ARCADE_FRAME_METAL,
++    ARCADE_FRAME_MODE_COUNT
++};
++
+ static inline ArcadeRect arcade_fit_picture(ArcadeRect area, int w, int h, int integer_scale)
+ {
+     ArcadeRect result = {area.x, area.y, 0, 0};
+@@ -87,4 +96,154 @@ static inline void arcade_frame_edges(ArcadeFrame frame, ArcadeRect edges[4])
+     edges[3] = right;
+ }
+ 
++#ifdef ARCADE_PC_BACKGROUND
++typedef struct ArcadeFramePoint {
++    int x, y;
++} ArcadeFramePoint;
++
++typedef struct ArcadeFrameQuad {
++    ArcadeFramePoint points[4];
++    uint32_t rgb;
++} ArcadeFrameQuad;
++
++enum { ARCADE_FRAME_ART_QUADS = 32 };
++typedef struct ArcadeFrameArt {
++    ArcadeFrameQuad quads[ARCADE_FRAME_ART_QUADS];
++    unsigned count;
++} ArcadeFrameArt;
++
++static inline ArcadeRect arcade_frame_inset(ArcadeRect rectangle, int amount)
++{
++    const ArcadeRect result = {rectangle.x + amount, rectangle.y + amount,
++                               rectangle.w - 2 * amount, rectangle.h - 2 * amount};
++    return result;
++}
++
++static inline ArcadeFrame arcade_frame_layout_style(int w, int h, int style)
++{
++    ArcadeFrame frame = arcade_frame_layout(w, h);
++    if (style > ARCADE_FRAME_CLASSIC && style < ARCADE_FRAME_MODE_COUNT && frame.border) {
++        const int minimum = frame.outer.w < frame.outer.h ? frame.outer.w : frame.outer.h;
++        frame.border += frame.outer.h / 29;
++        const int limit = (minimum - 1) / 2;
++        if (frame.border > limit) frame.border = limit;
++        frame.inner = arcade_frame_inset(frame.outer, frame.border);
++    }
++    return frame;
++}
++
++static inline uint32_t arcade_frame_tint(uint32_t base, uint32_t tint, unsigned strength)
++{
++    const unsigned original = 256 - strength;
++    const uint32_t rb = ((base & 0xFF00FFu) * original + (tint & 0xFF00FFu) * strength) >> 8;
++    const uint32_t g = ((base & 0xFF00u) * original + (tint & 0xFF00u) * strength) >> 8;
++    return (rb & 0xFF00FFu) | (g & 0xFF00u);
++}
++
++static inline void arcade_frame_corners(ArcadeRect r, ArcadeFramePoint points[4])
++{
++    const ArcadeFramePoint corners[4] = {{r.x, r.y}, {r.x + r.w, r.y},
++        {r.x + r.w, r.y + r.h}, {r.x, r.y + r.h}};
++    for (int i = 0; i < 4; ++i) points[i] = corners[i];
++}
++
++static inline void arcade_frame_ring(ArcadeFrameArt *art, ArcadeRect outside, ArcadeRect inside,
++                                      const uint32_t colors[4])
++{
++    ArcadeFramePoint outer[4], inner[4];
++    arcade_frame_corners(outside, outer);
++    arcade_frame_corners(inside, inner);
++    for (int side = 0; side < 4; ++side) {
++        const int next = (side + 1) % 4;
++        const ArcadeFrameQuad face = {{outer[side], outer[next], inner[next], inner[side]}, colors[side]};
++        art->quads[art->count++] = face;
++    }
++}
++
++static inline void arcade_frame_block(ArcadeFrameArt *art, ArcadeRect block, uint32_t color)
++{
++    ArcadeFrameQuad *quad = &art->quads[art->count++];
++    arcade_frame_corners(block, quad->points);
++    quad->rgb = color;
++}
++
++static inline void arcade_frame_art(ArcadeFrameArt *art, ArcadeFrame frame, int style, uint32_t rgb)
++{
++    art->count = 0;
++    if (frame.border < 5 || style <= ARCADE_FRAME_CLASSIC || style >= ARCADE_FRAME_MODE_COUNT) return;
++
++    int unit = frame.border / 10;
++    if (!unit) unit = 1;
++    const int rim = style == ARCADE_FRAME_CABINET ? frame.border / 4 : unit * 2;
++    const ArcadeRect lip = arcade_frame_inset(frame.outer, rim);
++    const ArcadeRect channel = arcade_frame_inset(frame.outer, frame.border - unit);
++    uint32_t outside[4] = {rgb, rgb, rgb, rgb};
++    uint32_t walls[4], inside[4];
++
++    if (style == ARCADE_FRAME_CABINET) {
++        walls[0] = arcade_frame_tint(rgb, 0x050607, 190);
++        walls[1] = arcade_frame_tint(rgb, 0x010203, 215);
++        walls[2] = arcade_frame_tint(rgb, 0x151618, 143);
++        walls[3] = arcade_frame_tint(rgb, 0x070A0C, 178);
++        for (int side = 0; side < 4; ++side)
++            inside[side] = arcade_frame_tint(walls[side], 0x010204, 93);
++    } else if (style == ARCADE_FRAME_PIXEL) {
++        const uint32_t outer_line = arcade_frame_tint(rgb, 0xFFFFFF, 88);
++        const uint32_t dark = arcade_frame_tint(rgb, 0x040910, 155);
++        const uint32_t inner_line = arcade_frame_tint(rgb, 0xD5EEFF, 126);
++        for (int side = 0; side < 4; ++side) {
++            outside[side] = outer_line;
++            walls[side] = dark;
++            inside[side] = inner_line;
++        }
++    } else {
++        outside[0] = arcade_frame_tint(rgb, 0xF4F9FF, 100);
++        outside[1] = arcade_frame_tint(rgb, 0xC3D3DC, 37);
++        outside[2] = arcade_frame_tint(rgb, 0x0A1117, 108);
++        outside[3] = outside[1];
++        walls[0] = arcade_frame_tint(rgb, 0x7C8791, 62);
++        walls[1] = arcade_frame_tint(rgb, 0x121C25, 81);
++        walls[2] = arcade_frame_tint(rgb, 0x081017, 117);
++        walls[3] = walls[1];
++        for (int side = 0; side < 4; ++side)
++            inside[side] = arcade_frame_tint(walls[side], 0x020509, 150);
++    }
++
++    arcade_frame_ring(art, frame.outer, lip, outside);
++    arcade_frame_ring(art, lip, channel, walls);
++    arcade_frame_ring(art, channel, frame.inner, inside);
++    if (frame.border < 7) return;
++
++    for (int corner = 0; corner < 4; ++corner) {
++        const int right = corner & 1, bottom = corner & 2;
++        const int x = frame.outer.x + (right ? frame.outer.w : 0);
++        const int y = frame.outer.y + (bottom ? frame.outer.h : 0);
++        if (style == ARCADE_FRAME_PIXEL) {
++            for (int stair = 0; stair < 3; ++stair) {
++                const int width = unit * (3 - stair);
++                const int dx = 3 * unit, dy = (3 + stair) * unit;
++                const ArcadeRect step = {right ? x - dx - width : x + dx,
++                    bottom ? y - dy - unit : y + dy, width, unit};
++                arcade_frame_block(art, step, inside[0]);
++            }
++        } else if (style == ARCADE_FRAME_METAL) {
++            const int offset = frame.border / 2;
++            const int cx = x + (right ? -offset : offset);
++            const int cy = y + (bottom ? -offset : offset);
++            const uint32_t light = arcade_frame_tint(rgb, 0xDCE8EF, 171);
++            const uint32_t screw = arcade_frame_tint(rgb, 0xB4BEC7, 142);
++            const uint32_t slot = arcade_frame_tint(rgb, 0x020507, 193);
++            const ArcadeRect top = {cx - unit, cy - 2 * unit, 2 * unit, unit};
++            const ArcadeRect head = {cx - 2 * unit, cy - unit, 4 * unit, 2 * unit};
++            const ArcadeRect base = {cx - unit, cy + unit, 2 * unit, unit};
++            const ArcadeRect groove = {cx - unit, cy, 2 * unit, unit};
++            arcade_frame_block(art, top, light);
++            arcade_frame_block(art, head, screw);
++            arcade_frame_block(art, base, screw);
++            arcade_frame_block(art, groove, slot);
++        }
++    }
++}
++#endif
++
+ #endif
+diff --git a/src/common/backends/imgui/launcher_imgui.cpp b/src/common/backends/imgui/launcher_imgui.cpp
+index 1665afa..033f43a 100644
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14234,14 +14234,36 @@ ArcadeFrame arcade_launcher_frame(ArcadeRect pixels, const LauncherModel* model)
+ #if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
+     const ArcadeAspect aspect = arcade_display_aspect(model->s.arcade_display_aspect, 256, 240);
+     return arcade_frame_layout_aspect(pixels.w, pixels.h, aspect.w, aspect.h);
++#elif defined(ARCADE_PC_BACKGROUND)
++    return arcade_frame_layout_style(pixels.w, pixels.h, model->s.arcade_frame_mode);
+ #else
+     (void)model;
+     return arcade_frame_layout(pixels.w, pixels.h);
+ #endif
+ }
+ 
+-void draw_arcade_frame(ImDrawList* draw, const ArcadeDrawable& drawable, ArcadeFrame frame, uint32_t rgb) {
++void draw_arcade_frame(ImDrawList* draw, const ArcadeDrawable& drawable,
++                       ArcadeFrame frame, int style, uint32_t rgb) {
+     if (!frame.border) return;
++#ifdef ARCADE_PC_BACKGROUND
++    ArcadeFrameArt art;
++    arcade_frame_art(&art, frame, style, rgb);
++    if (art.count) {
++        const ImDrawListFlags flags = draw->Flags;
++        draw->Flags &= ~ImDrawListFlags_AntiAliasedFill;
++        for (unsigned i = 0; i < art.count; ++i) {
++            const auto& quad = art.quads[i];
++            const auto& pts = quad.points;
++            draw->AddQuadFilled(drawable.point(pts[0].x, pts[0].y), drawable.point(pts[1].x, pts[1].y),
++                                drawable.point(pts[2].x, pts[2].y), drawable.point(pts[3].x, pts[3].y),
++                                arcade_rgb(quad.rgb));
++        }
++        draw->Flags = flags;
++        return;
++    }
++#else
++    (void)style;
++#endif
+     ArcadeRect edges[4];
+     arcade_frame_edges(frame, edges);
+     const ImU32 color = arcade_rgb(rgb);
+@@ -14598,8 +14620,18 @@ int draw_arcade_graphics(LauncherModel* m, ArcadeOptionsRows& rows, ArcadeTitleS
+     if (option("VSYNC:", arcade_yes_no(m->s.vsync != RECOMP_LAUNCHER_VSYNC_OFF),
+                y += rows.canvas.row, m->s.arcade_target_fps == 60))
+         launcher_model_toggle_vsync(m);
++#ifdef ARCADE_PC_BACKGROUND
++    constexpr const char* frame_names[] = {"NO", "CLÁSICO", "GABINETE", "PIXELADO", "METÁLICO"};
++    static_assert(std::size(frame_names) == ARCADE_FRAME_MODE_COUNT);
++    int& frame_mode = m->s.arcade_frame_mode;
++    if (frame_mode < ARCADE_FRAME_OFF || frame_mode >= ARCADE_FRAME_MODE_COUNT)
++        frame_mode = ARCADE_FRAME_OFF;
++    const int frame_shift = option("MARCO:", frame_names[frame_mode], y += rows.canvas.row);
++    frame_mode = (frame_mode + frame_shift + ARCADE_FRAME_MODE_COUNT) % ARCADE_FRAME_MODE_COUNT;
++#else
+     if (option("MARCO:", m->s.arcade_frame_mode ? "CLÁSICO" : "NO", y += rows.canvas.row))
+         m->s.arcade_frame_mode = !m->s.arcade_frame_mode;
++#endif
+     std::snprintf(value, sizeof(value), "#%06X", static_cast<unsigned>(m->s.arcade_frame_rgb));
+     if (rows.value("COLOR MARCO:", value, y += rows.canvas.row, true, m->s.arcade_frame_mode != 0,
+                    arcade_rgb(m->s.arcade_frame_rgb), ArcadeMenuCanvas::graphics_label_x,
+@@ -14908,14 +14940,22 @@ void draw_arcade_ui(LauncherModel* m, ArcadeTitleState& title) {
+     const bool categories = m->view == LNG_VIEW_SETTINGS && title.options == ArcadeOptionsPage::Categories;
+     const ArcadeDrawable drawable{*vp};
+     const ArcadeFrame frame = arcade_launcher_frame(drawable.pixels(), m);
+-    const bool framed = m->s.arcade_frame_mode == 1;
++    const int style = m->s.arcade_frame_mode;
++    const bool framed = style != ARCADE_FRAME_OFF;
+ #if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
+     const ArcadeRect area = framed ? frame.inner : frame.outer;
+     const ImVec2 origin = drawable.point(area.x, area.y);
+     const ImVec2 size(area.w / drawable.density.x, area.h / drawable.density.y);
+ #else
+-    const ImVec2 origin = vp->Pos;
+-    const ImVec2 size = vp->Size;
++    ImVec2 origin = vp->Pos;
++    ImVec2 size = vp->Size;
++#ifdef ARCADE_PC_BACKGROUND
++    if (style > ARCADE_FRAME_CLASSIC && frame.inner.w > 0 && frame.inner.h > 0) {
++        const ArcadeRect area = frame.inner;
++        origin = drawable.point(area.x, area.y);
++        size = ImVec2(area.w / drawable.density.x, area.h / drawable.density.y);
++    }
++#endif
+ #endif
+     const float scale = ArcadeTitleCanvas::fit(size);
+     ImGui::SetNextWindowPos(vp->Pos);
+@@ -14946,7 +14986,7 @@ void draw_arcade_ui(LauncherModel* m, ArcadeTitleState& title) {
+     ImGui::PopStyleColor(7);
+     ImGui::PopStyleVar(4);
+     if (framed && scale > 0.0f)
+-        draw_arcade_frame(ImGui::GetForegroundDrawList(), drawable, frame, m->s.arcade_frame_rgb);
++        draw_arcade_frame(ImGui::GetForegroundDrawList(), drawable, frame, style, m->s.arcade_frame_rgb);
+ }
+ 
+ void draw_ui(LauncherModel* m, const LauncherTheme& th, int logical_w, int logical_h,
+@@ -16019,7 +16059,8 @@ extern "C" LngAction launcher_backend_run(LauncherPlatform* p,
+                 constexpr int width = 256, height = 240;
+                 const ArcadeDrawable drawable{*ImGui::GetMainViewport()};
+                 const ArcadeRect pixels = drawable.pixels();
+-                const bool framed = m->s.arcade_frame_mode == 1;
++                const int style = m->s.arcade_frame_mode;
++                const bool framed = style != ARCADE_FRAME_OFF;
+                 const ArcadeFrame layout = arcade_launcher_frame(pixels, m);
+ #if defined(__ANDROID__) && defined(ARCADE_NATIVE_MENU)
+                 const ArcadeAspect aspect = arcade_display_aspect(m->s.arcade_display_aspect, width, height);
+@@ -16056,7 +16097,7 @@ extern "C" LngAction launcher_backend_run(LauncherPlatform* p,
+                     const ImVec2 min = drawable.point(picture.x, picture.y);
+                     const ImVec2 max = drawable.point(picture.x + picture.w, picture.y + picture.h);
+                     ImDrawList* background = ImGui::GetBackgroundDrawList();
+-                    if (framed) draw_arcade_frame(background, drawable, layout, m->s.arcade_frame_rgb);
++                    if (framed) draw_arcade_frame(background, drawable, layout, style, m->s.arcade_frame_rgb);
+                     background->AddImage(tid(attract_texture), min, max);
+ #ifdef ARCADE_NATIVE_MENU
+                     const int* intensity = arcade_filter_intensity(filter, &m->s.arcade_grid_intensity,
+diff --git a/src/recomp_launcher.h b/src/recomp_launcher.h
+index 5bf1b19..6e045f5 100644
+--- a/src/recomp_launcher.h
++++ b/src/recomp_launcher.h
+@@ -1581,7 +1581,7 @@ struct RecompLauncherCSettings {
+     int  arcade_music_enabled;
+     int  arcade_music_volume;
+     /* Bezel used for the space outside the game picture. */
+-    int  arcade_frame_mode;     /* 0 off, 1 classic */
++    int  arcade_frame_mode;     /* ArcadeFrameMode */
+     uint32_t arcade_frame_rgb;  /* RGB24 */
+     int  arcade_visual_filter;  /* 0 off, 1 Grid, 2 Scanlines, 3 CRT, 4 sharp */
+     int  arcade_grid_intensity; /* 0..100 */

@@ -1,0 +1,305 @@
+diff --git a/runner/cyc/cyc_sdl.c b/runner/cyc/cyc_sdl.c
+index 067c457..20ef0f0 100644
+--- a/runner/cyc/cyc_sdl.c
++++ b/runner/cyc/cyc_sdl.c
+@@ -521,10 +521,21 @@ static ArcadeFrame picture_frame_layout(int w, int h)
+ #ifdef __ANDROID__
+     const ArcadeAspect aspect = arcade_display_aspect(s_set.display_aspect, 256, 240);
+     return arcade_frame_layout_aspect(w, h, aspect.w, aspect.h);
++#elif defined(ARCADE_PC_BACKGROUND)
++    return arcade_frame_layout_style(w, h, s_set.frame_mode);
+ #else
+     return arcade_frame_layout(w, h);
+ #endif
+ }
++
++static bool arcade_has_frame(void)
++{
++#ifdef ARCADE_PC_BACKGROUND
++    if (s_set.frame_mode > ARCADE_FRAME_CLASSIC && s_set.frame_mode < ARCADE_FRAME_MODE_COUNT)
++        return true;
++#endif
++    return arcade_menu_active() && s_set.frame_mode == ARCADE_FRAME_CLASSIC;
++}
+ #endif
+ 
+ static void apply_picture_scale(void)
+@@ -556,7 +567,7 @@ static void apply_picture_scale(void)
+         return;
+     }
+ #endif
+-    if (arcade_menu_active() && s_set.frame_mode == 1 && ow > 0 && oh > 0) {
++    if (arcade_has_frame() && ow > 0 && oh > 0) {
+         const int w = picture_w(), h = logical_h();
+         const ArcadeRect picture = arcade_fit_picture(picture_frame_layout(ow, oh).inner,
+                                                        w, h, s_set.integer_scale);
+@@ -1300,20 +1311,35 @@ static bool dev_key(SDL_Scancode sc)
+ 
+ /* ---- presentation ---- */
+ 
++static bool capture_window_picture(const char *path, int w, int h)
++{
++    if (w <= 0 || h <= 0) return false;
++    uint32_t *px = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
++    if (!px) return false;
++    /* ReadPixels(NULL) uses the active viewport. Include the complete frame. */
++    float scale_x, scale_y;
++    SDL_RenderGetScale(s_ren, &scale_x, &scale_y);
++    SDL_RenderSetScale(s_ren, 1.0f, 1.0f);
++    SDL_Rect viewport;
++    SDL_RenderGetViewport(s_ren, &viewport);
++    SDL_RenderSetViewport(s_ren, NULL);
++    const bool ok = SDL_RenderReadPixels(s_ren, NULL, SDL_PIXELFORMAT_ARGB8888, px, w * 4) == 0 &&
++                    cyc_write_png(path, px, w, h);
++    SDL_RenderSetViewport(s_ren, &viewport);
++    SDL_RenderSetScale(s_ren, scale_x, scale_y);
++    free(px);
++    return ok;
++}
++
+ static void present_shot(long frame)
+ {
++    char path[1024];
++    const char *base = s_present_out, *dot = strrchr(base, '.');
++    int stem = (int)(dot ? (size_t)(dot - base) : strlen(base));
++    snprintf(path, sizeof(path), "%.*s_%05ld%s", stem, base, frame, dot ? dot : ".png");
+     int w = 0, h = 0;
+     SDL_GetRendererOutputSize(s_ren, &w, &h);
+-    uint32_t *px = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
+-    if (!px) return;
+-    if (SDL_RenderReadPixels(s_ren, NULL, SDL_PIXELFORMAT_ARGB8888, px, w * 4) == 0) {
+-        char path[1024];
+-        const char *base = s_present_out, *dot = strrchr(base, '.');
+-        int stem = (int)(dot ? (size_t)(dot - base) : strlen(base));
+-        snprintf(path, sizeof(path), "%.*s_%05ld%s", stem, base, frame, dot ? dot : ".png");
+-        if (!cyc_write_png(path, px, w, h)) fprintf(stderr, "cannot write %s\n", path);
+-    }
+-    free(px);
++    if (!capture_window_picture(path, w, h)) fprintf(stderr, "cannot write %s\n", path);
+ }
+ 
+ /* ARCADE_FPS_OVERLAY_V050 */
+@@ -1409,6 +1435,29 @@ static void arcade_fps_dibujar(void)
+ #endif
+ }
+ #ifdef ARCADE_NATIVE_MENU
++#ifdef ARCADE_PC_BACKGROUND
++static bool draw_frame_art(ArcadeFrame frame, int style, uint32_t rgb)
++{
++    ArcadeFrameArt art;
++    arcade_frame_art(&art, frame, style, rgb);
++    if (!art.count) return false;
++    SDL_Vertex vertices[ARCADE_FRAME_ART_QUADS * 4];
++    int indices[ARCADE_FRAME_ART_QUADS * 6];
++    for (unsigned i = 0; i < art.count; ++i) {
++        const ArcadeFrameQuad *quad = &art.quads[i];
++        const SDL_Color color = {(Uint8)(quad->rgb >> 16), (Uint8)(quad->rgb >> 8), (Uint8)quad->rgb, 255};
++        const int first = (int)i * 4;
++        for (int k = 0; k < 4; ++k) {
++            const ArcadeFramePoint at = quad->points[k];
++            vertices[first + k] = (SDL_Vertex){{(float)at.x, (float)at.y}, color, {0, 0}};
++        }
++        const int triangles[] = {first, first + 1, first + 2, first, first + 2, first + 3};
++        memcpy(indices + i * 6, triangles, sizeof(triangles));
++    }
++    return SDL_RenderGeometry(s_ren, NULL, vertices, (int)art.count * 4, indices, (int)art.count * 6) == 0;
++}
++#endif
++
+ static void draw_picture_frame(void)
+ {
+     int w = 0, h = 0;
+@@ -1424,14 +1473,19 @@ static void draw_picture_frame(void)
+     SDL_RenderGetViewport(s_ren, &viewport);
+     SDL_RenderSetViewport(s_ren, NULL);
+ 
+-    ArcadeRect edges[4];
+-    arcade_frame_edges(frame, edges);
+-    SDL_Rect strips[4];
+-    for (int i = 0; i < 4; ++i)
+-        strips[i] = (SDL_Rect){edges[i].x, edges[i].y, edges[i].w, edges[i].h};
+     const uint32_t rgb = s_set.frame_rgb;
+-    SDL_SetRenderDrawColor(s_ren, (Uint8)(rgb >> 16), (Uint8)(rgb >> 8), (Uint8)rgb, 255);
+-    SDL_RenderFillRects(s_ren, strips, (int)SDL_arraysize(strips));
++#ifdef ARCADE_PC_BACKGROUND
++    if (!draw_frame_art(frame, s_set.frame_mode, rgb))
++#endif
++    {
++        ArcadeRect edges[4];
++        arcade_frame_edges(frame, edges);
++        SDL_Rect strips[4];
++        for (int i = 0; i < 4; ++i)
++            strips[i] = (SDL_Rect){edges[i].x, edges[i].y, edges[i].w, edges[i].h};
++        SDL_SetRenderDrawColor(s_ren, (Uint8)(rgb >> 16), (Uint8)(rgb >> 8), (Uint8)rgb, 255);
++        SDL_RenderFillRects(s_ren, strips, (int)SDL_arraysize(strips));
++    }
+     SDL_RenderSetViewport(s_ren, &viewport);
+     SDL_RenderSetScale(s_ren, scale_x, scale_y);
+ }
+@@ -1590,12 +1644,12 @@ static void show(bool loading, const char *toast_title, const char *toast_body)
+     SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);
+     SDL_RenderClear(s_ren);
+ #ifdef ARCADE_NATIVE_MENU
+-    if (arcade_menu_active() && s_set.frame_mode == 1) draw_picture_frame();
++    if (arcade_has_frame()) draw_picture_frame();
+ #endif
+     const SDL_Rect dst = { 0, 0, picture_w(), picture_h() };
+     bool drawn = false;
+ #ifdef ARCADE_NATIVE_MENU
+-    if (arcade_menu_active()) {
++    if (arcade_menu_active() || arcade_has_frame()) {
+         SDL_ScaleMode scale_mode = s_set.linear_filter ? SDL_ScaleModeLinear : SDL_ScaleModeNearest;
+         if (s_set.visual_filter == ARCADE_FILTER_SHARP) {
+             float scale_x, scale_y;
+@@ -1617,7 +1671,7 @@ static void show(bool loading, const char *toast_title, const char *toast_body)
+         SDL_RenderCopy(s_ren, s_tex, NULL, &dst);
+     }
+ #ifdef ARCADE_NATIVE_MENU
+-    if (arcade_menu_active()) draw_picture_filter();
++    if (arcade_menu_active() || arcade_has_frame()) draw_picture_filter();
+ #endif
+     CycZapperState gun;
+     cyc_zapper_state(&gun);
+@@ -1647,20 +1701,7 @@ static void show(bool loading, const char *toast_title, const char *toast_body)
+         /* the TCP server's `screenshot layer ui`: everything drawn this frame */
+         int ow = 0, oh = 0;
+         SDL_GetRendererOutputSize(s_ren, &ow, &oh);
+-        uint32_t *px = (uint32_t *)malloc((size_t)ow * (size_t)oh * 4);
+-        /* ReadPixels(NULL) reads only the current picture viewport. Capture
+-         * the whole window, including pillarboxes and the full-size menu. */
+-        float scale_x, scale_y;
+-        SDL_RenderGetScale(s_ren, &scale_x, &scale_y);
+-        SDL_RenderSetScale(s_ren, 1.0f, 1.0f);
+-        SDL_Rect viewport;
+-        SDL_RenderGetViewport(s_ren, &viewport);
+-        SDL_RenderSetViewport(s_ren, NULL);
+-        bool ok = px && SDL_RenderReadPixels(s_ren, NULL, SDL_PIXELFORMAT_ARGB8888, px, ow * 4) == 0 &&
+-                  cyc_write_png(s_ui_shot, px, ow, oh);
+-        SDL_RenderSetViewport(s_ren, &viewport);
+-        SDL_RenderSetScale(s_ren, scale_x, scale_y);
+-        free(px);
++        bool ok = capture_window_picture(s_ui_shot, ow, oh);
+         char q[1100], fl[1200];
+         cyc_tcp_quote(s_ui_shot, q, sizeof(q));
+         snprintf(fl, sizeof(fl), "\"path\":%s,\"size\":[%d,%d]", q, ow, oh);
+diff --git a/runner/cyc/cyc_settings.c b/runner/cyc/cyc_settings.c
+index c8d570f..4f90027 100644
+--- a/runner/cyc/cyc_settings.c
++++ b/runner/cyc/cyc_settings.c
+@@ -4,6 +4,9 @@
+ #include "cyc_settings.h"
+ #include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
++#ifdef ARCADE_PC_BACKGROUND
++#include "arcade_frame.h"
++#endif
+ 
+ #include <ctype.h>
+ #include <stdlib.h>
+@@ -157,9 +160,13 @@ bool cyc_settings_load(CycSettings *s, const char *path, FILE *log, const CycSet
+             else if (eq_ci(key, "VSync")) bad = !parse_int(val, &v) || (s->vsync = v != 0, 0);
+             else if (eq_ci(key, "ShowFPS")) bad = !parse_int(val, &v) || (s->show_fps = v != 0, 0);
+             else if (eq_ci(key, "FrameMode")) {
++#ifdef ARCADE_PC_BACKGROUND
++                bad = !parse_display_range(val, ARCADE_FRAME_MODE_COUNT - 1, &s->frame_mode);
++#else
+                 if ((val[0] == '0' || val[0] == '1') && !val[1])
+                     s->frame_mode = val[0] - '0';
+                 else bad = true;
++#endif
+             }
+             else if (eq_ci(key, "FrameColor")) bad = !parse_rgb24(val, &s->frame_rgb);
+             else if (eq_ci(key, "VisualFilter")) bad = !parse_display_range(val, ARCADE_FILTER_COUNT - 1, &s->visual_filter);
+diff --git a/runner/cyc/cyc_settings.h b/runner/cyc/cyc_settings.h
+index f5d4b98..765c017 100644
+--- a/runner/cyc/cyc_settings.h
++++ b/runner/cyc/cyc_settings.h
+@@ -40,7 +40,7 @@ typedef struct CycSettings {
+     int  integer_scale;     /* bool */
+     int  linear_filter;     /* bool */
+     int  show_fps;          /* bool */
+-    int  frame_mode;        /* 0 off, 1 classic */
++    int  frame_mode;        /* ArcadeFrameMode where the platform supports it */
+     uint32_t frame_rgb;     /* RGB24 */
+     int  visual_filter;     /* ARCADE_FILTER_* */
+     int  display_aspect;    /* ARCADE_ASPECT_* */
+diff --git a/runner/cyc/cyc_ui_launcher.c b/runner/cyc/cyc_ui_launcher.c
+index a703288..7207d36 100644
+--- a/runner/cyc/cyc_ui_launcher.c
++++ b/runner/cyc/cyc_ui_launcher.c
+@@ -14,6 +14,9 @@
+ #include "cyc_settings.h"
+ #include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
++#ifdef ARCADE_PC_BACKGROUND
++#include "arcade_frame.h"
++#endif
+ #include "cyc_diagnostics.h"
+ 
+ #include "cyc_input.h"
+@@ -122,7 +125,12 @@ static void from_launcher(const RecompLauncherCSettings *io, CycSettings *s, con
+     s->show_fps = io->arcade_show_fps != 0;
+     if (arcade_aspect_valid(io->arcade_display_aspect))
+         s->display_aspect = io->arcade_display_aspect;
++#ifdef ARCADE_PC_BACKGROUND
++    if (io->arcade_frame_mode >= ARCADE_FRAME_OFF &&
++        io->arcade_frame_mode < ARCADE_FRAME_MODE_COUNT)
++#else
+     if (io->arcade_frame_mode == 0 || io->arcade_frame_mode == 1)
++#endif
+         s->frame_mode = io->arcade_frame_mode;
+     if (io->arcade_frame_rgb <= UINT32_C(0xFFFFFF))
+         s->frame_rgb = io->arcade_frame_rgb;
+diff --git a/runner/cyc/cyc_ui_menu.c b/runner/cyc/cyc_ui_menu.c
+index 5341831..9582b48 100644
+--- a/runner/cyc/cyc_ui_menu.c
++++ b/runner/cyc/cyc_ui_menu.c
+@@ -9,6 +9,9 @@
+ #include "cyc_settings.h"
+ #include "cyc_arcade_aspect.h"
+ #include "cyc_arcade_filter.h"
++#ifdef ARCADE_PC_BACKGROUND
++#include "arcade_frame.h"
++#endif
+ 
+ #include "cyc_core.h"
+ #include "cyc_disk_action.h"
+@@ -303,7 +306,12 @@ static void arcade_pause_append(const RecompRuntimeUiItem *items, size_t count,
+ static void arcade_pause_options(const CycHostExtras *extras)
+ {
+     static const char *const fullscreen[] = { "Ventana", "Pantalla completa" };
+-    static const char *const frames[] = { "Desactivado", "Clásico" };
++    static const char *const frames[] = { "Desactivado", "Clásico"
++#ifdef ARCADE_PC_BACKGROUND
++        , "Gabinete", "Pixelado", "Metálico"
++#endif
++    };
++    enum { frame_count = sizeof(frames) / sizeof(frames[0]) };
+ #ifdef ARCADE_PC_BACKGROUND
+     static const char *const outlines[] = { "DESACTIVADO", "ACTIVADO" };
+ #endif
+@@ -363,7 +371,7 @@ static void arcade_pause_options(const CycHostExtras *extras)
+     }
+     arcade_pause_append(extras_items, extras_count, NULL, graphics);
+     add("cyc.arcade.frame_mode", graphics, "Marco", NULL,
+-        RECOMP_RUNTIME_UI_CHOICE, 0, 1, 1, frames, 2, NULL);
++        RECOMP_RUNTIME_UI_CHOICE, 0, frame_count - 1, 1, frames, frame_count, NULL);
+     add("cyc.arcade.frame_rgb", graphics, "Color del marco", NULL,
+         RECOMP_RUNTIME_UI_COLOR, 0, 0xffffff, 1, NULL, 0, NULL);
+     add("cyc.arcade.visual_filter", graphics, "Filtro visual", NULL,
+@@ -522,7 +530,14 @@ static int set_value(void *ctx, const RecompRuntimeUiItem *it, int v)
+         *value = v;
+         return 1;
+     }
+-    else if (is_key(it, "cyc.arcade.frame_mode")) s->frame_mode = v != 0;
++    else if (is_key(it, "cyc.arcade.frame_mode")) {
++#ifdef ARCADE_PC_BACKGROUND
++        if (v < ARCADE_FRAME_OFF || v >= ARCADE_FRAME_MODE_COUNT) return 0;
++        s->frame_mode = v;
++#else
++        s->frame_mode = v != 0;
++#endif
++    }
+ #ifdef ARCADE_PC_BACKGROUND
+     else if (is_key(it, "cyc.arcade.game_outlines")) {
+         if (v != 0 && v != 1) return 0;

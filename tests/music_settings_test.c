@@ -1,5 +1,6 @@
 #include "cyc_settings.h"
 #include "cyc_arcade_filter.h"
+#include "arcade_frame.h"
 #include <stdio.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); return 1; } } while(0)
 int main(void) {
@@ -38,7 +39,7 @@ int main(void) {
     CHECK(loaded.game_outlines == 1 && loaded.game_shadows == 1);
     CHECK(loaded.game_background_rgb == 0x264867u);
     f = fopen("music-settings-test.ini", "wb"); CHECK(f);
-    fputs("[Display]\nFrameMode = 2\nFrameColor = #12345Z\n"
+    fputs("[Display]\nFrameMode = 5\nFrameColor = #12345Z\n"
           "VisualFilter = 4294967296\nGridIntensity = 101\n"
           "ScanlineIntensity = -1\nCrtIntensity = 101\nGameOutlines = 2\n"
           "GameShadows = -1\n"
@@ -59,6 +60,31 @@ int main(void) {
     CHECK(loaded.scanline_intensity == 35 && loaded.crt_intensity == 35);
     CHECK(loaded.game_outlines == 0 && loaded.game_shadows == 0);
     CHECK(loaded.game_background_rgb == 0x191919u);
+    for (int style = ARCADE_FRAME_CABINET; style < ARCADE_FRAME_MODE_COUNT; ++style) {
+        s.frame_mode = style;
+        CHECK(cyc_settings_save(&s, "music-settings-test.ini", NULL));
+        cyc_settings_default(&loaded);
+        CHECK(cyc_settings_load(&loaded, "music-settings-test.ini", stderr, NULL));
+        CHECK(loaded.frame_mode == style && loaded.frame_rgb == 0x123ABCu);
+        const ArcadeFrame classic = arcade_frame_layout(1920, 1080);
+        const ArcadeFrame cabinet = arcade_frame_layout_style(1920, 1080, ARCADE_FRAME_CABINET);
+        const ArcadeFrame frame = arcade_frame_layout_style(1920, 1080, style);
+        CHECK(frame.outer.w == classic.outer.w && frame.outer.h == classic.outer.h);
+        CHECK(frame.border == cabinet.border && frame.border > classic.border);
+        CHECK(frame.inner.w == frame.outer.w - 2 * frame.border &&
+              frame.inner.h == frame.outer.h - 2 * frame.border);
+        ArcadeFrameArt art;
+        arcade_frame_art(&art, frame, style, 0x363636u);
+        CHECK(art.count > 0 && art.count <= ARCADE_FRAME_ART_QUADS);
+        for (unsigned i = 0; i < art.count; ++i)
+            for (int j = 0; j < 4; ++j) {
+                const ArcadeFramePoint p = art.quads[i].points[j];
+                CHECK(p.x >= frame.outer.x && p.x <= frame.outer.x + frame.outer.w);
+                CHECK(p.y >= frame.outer.y && p.y <= frame.outer.y + frame.outer.h);
+                CHECK(p.x <= frame.inner.x || p.x >= frame.inner.x + frame.inner.w ||
+                      p.y <= frame.inner.y || p.y >= frame.inner.y + frame.inner.h);
+            }
+    }
     CHECK(!arcade_filter_intensity_name(ARCADE_FILTER_NONE) && !arcade_filter_intensity_name(ARCADE_FILTER_SHARP));
     const uint32_t source[] = {1, 2, 3, 4};
     uint32_t expanded[20] = {0};
