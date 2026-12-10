@@ -390,7 +390,7 @@ static int android_display_geometry_and_filters() {
     CHECK(square.x == 120 && square.y == 0 && square.w == 720 && square.h == 720);
     const ArcadeRect standard = arcade_fit_aspect_picture(rg406v, 4, 3, 240, 0);
     CHECK(standard.x == 0 && standard.y == 0 && standard.w == 960 && standard.h == 720);
-    const ArcadeAspect wide = arcade_display_aspect(ARCADE_ASPECT_WIDE, 256, 240);
+    const ArcadeAspect wide = arcade_display_aspect(ARCADE_ASPECT_WIDE, 256, 240, rg406v.w, rg406v.h);
     const ArcadeRect letterboxed = arcade_fit_aspect_picture(rg406v, wide.w, wide.h, 240, 0);
     CHECK(letterboxed.x == 0 && letterboxed.y == 90 && letterboxed.w == 960 && letterboxed.h == 540);
     const ArcadeFrame frame = arcade_frame_layout_aspect(960, 720, wide.w, wide.h);
@@ -399,7 +399,9 @@ static int android_display_geometry_and_filters() {
     CHECK(frame.border == 6 && frame.outer.y == 90 && frame.outer.h == 540);
     for (const ArcadeRect drawable : {rg406v, ArcadeRect{0, 0, 2400, 1080}}) {
         for (int setting = ARCADE_ASPECT_NATIVE; setting < ARCADE_ASPECT_COUNT; ++setting) {
-            const ArcadeAspect aspect = arcade_display_aspect(setting, 256, 240);
+            const ArcadeAspect aspect = arcade_display_aspect(setting, 256, 240, drawable.w, drawable.h);
+            if (setting == ARCADE_ASPECT_STRETCH)
+                CHECK(aspect.w == drawable.w && aspect.h == drawable.h);
             const ArcadeFrame selected = arcade_frame_layout_aspect(drawable.w, drawable.h, aspect.w, aspect.h);
             for (const ArcadeRect area : {selected.outer, selected.inner}) {
                 const ArcadeMenuCanvas menu = ArcadeMenuCanvas::inside(

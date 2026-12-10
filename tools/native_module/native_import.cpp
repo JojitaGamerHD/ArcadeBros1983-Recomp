@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <commdlg.h>
 #include <commctrl.h>
 #include <shellapi.h>
 #include <objbase.h>
@@ -176,7 +177,9 @@ std::string sha256(const fs::path& path) {
 }
 
 bool compatible_rom(const fs::path& path) {
-    try { return fs::is_regular_file(path) && sha256(path) == kRomSha; }
+    // Reject unrelated large files before hashing on the menu thread.
+    constexpr uintmax_t cartridge_bytes = 16 + 16384 + 8192;
+    try { return fs::is_regular_file(path) && fs::file_size(path) == cartridge_bytes && sha256(path) == kRomSha; }
     catch (...) { return false; }
 }
 
@@ -534,6 +537,20 @@ std::wstring failure_message(const Failure& failure) {
     return message;
 }
 
+fs::path select_rom(HWND owner) {
+    std::vector<wchar_t> path(32768);
+    OPENFILENAMEW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = owner;
+    dialog.lpstrFilter = L"NES ROM (*.nes)\0*.nes\0";
+    dialog.lpstrFile = path.data();
+    dialog.nMaxFile = static_cast<DWORD>(path.size());
+    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (GetOpenFileNameW(&dialog)) return fs::path(path.data());
+    if (CommDlgExtendedError()) throw Failure{1, L"No se pudo abrir el selector de ROM.", {}};
+    throw Cancelled{};
+}
+
 enum class ImportAction { Lookup, Restore, Load };
 
 ArcadeImportStatus import_paths(HWND owner, ArcadeImportPaths& paths, ImportAction action) {
@@ -553,10 +570,14 @@ ArcadeImportStatus import_paths(HWND owner, ArcadeImportPaths& paths, ImportActi
             }
             if (action == ImportAction::Lookup) return ARCADE_IMPORT_MISSING;
         }
-        const fs::path rom = action == ImportAction::Load
-            ? package / L"rom/game.nes" : data / L"ROM/Mario Bros..nes";
-        if (action == ImportAction::Load && !plain_file(rom)) return ARCADE_IMPORT_MISSING;
-        if (action == ImportAction::Restore && !compatible_rom(rom)) return ARCADE_IMPORT_MISSING;
+        fs::path rom;
+        if (action == ImportAction::Load) {
+            rom = select_rom(owner);
+        } else {
+            rom = data / L"ROM/Mario Bros..nes";
+            if (!compatible_rom(rom)) rom = package / L"rom/game.nes";
+            if (!compatible_rom(rom)) return ARCADE_IMPORT_MISSING;
+        }
         set_paths(paths, data, prepare(owner, false, rom, kit, data).cache);
         return ARCADE_IMPORT_READY;
     } catch (const Cancelled&) {

@@ -197,8 +197,6 @@ static void prepare(const fs::path& kit, const fs::path& rom, const fs::path& ca
         L"sdk/runner/cyc/cyc_recomp.h"}) require_file(kit / relative);
     require_file(clang);
     require_file(linker);
-    if (!fs::is_directory(kit / L"sdk/runner/include"))
-        throw Failure(2, "Faltan las cabeceras genericas del kit.");
     if (!fs::is_regular_file(rom)) throw Failure(2, "No se encontro la ROM indicada.");
     if (fs::exists(cache) || fs::is_symlink(fs::symlink_status(cache)))
         throw Failure(2, "La carpeta cache ya existe. Elige una carpeta nueva.");

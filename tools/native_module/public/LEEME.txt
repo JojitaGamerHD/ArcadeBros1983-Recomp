@@ -1,10 +1,9 @@
 ARCADE BROS 1983 RECOMP — WINDOWS X64
 
 1. Extrae el ZIP completo en una carpeta donde puedas guardar archivos.
-2. Guarda tu ROM compatible de Mario Bros. (NES) como rom\game.nes en
-   la carpeta extraída, junto a la carpeta Bin.
-3. Abre Bin\ArcadeNativeHost.exe y elige Cargar ROM en el menú principal.
-4. Al terminar la preparación, elige 1 jugador o 2 jugadores y después
+2. Abre ArcadeBros1983Recomp.exe en la carpeta principal.
+3. Elige Cargar ROM y selecciona tu archivo .nes en su ubicación actual.
+4. Al terminar la primera preparación, elige 1 jugador o 2 jugadores y después
    Modo estándar o Modo arcade.
    La partida empieza en la misma ventana del menú.
    Una vez preparada la ROM, su fanfarria de título suena en el menú.
@@ -75,9 +74,8 @@ durante la pérdida de una vida y se detiene en Game Over.
 
 AYUDA Y FUENTES
 
-Si el menú indica que falta la ROM, comprueba que el archivo está en
-rom\game.nes. Si la preparación falla, el mensaje indica dónde encontrar
-su registro en Datos/Logs. Comprueba que extrajiste todos los archivos y
+Si falta la ROM, abre Cargar ROM y elige el archivo .nes. Si la preparación
+falla, consulta Datos/Logs. Comprueba que extrajiste todo el ZIP y
 que la ROM coincide con la revisión admitida.
 
 Esc cancela una asignación de control y Retroceso la borra. Los conflictos

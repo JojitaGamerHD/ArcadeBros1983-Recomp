@@ -1,0 +1,35 @@
+--- a/src/common/backends/imgui/arcade_menu_canvas.h
++++ b/src/common/backends/imgui/arcade_menu_canvas.h
+@@ -88,10 +88,10 @@
+         {"USA CARGAR ROM DESDE EL MENU PRINCIPAL.", "CHOOSE LOAD ROM FROM THE MAIN MENU."},
+         {"ROM LOCAL PREPARADA.", "LOCAL ROM READY."},
+         {"NO SE PUDO ABRIR EL SELECTOR DE ROM.", "COULD NOT OPEN THE ROM PICKER."},
+-        {"PON TU ROM EN /ROM/GAME.NES", "PLACE YOUR ROM IN /ROM/GAME.NES"},
+-        {"LA ROM DE /ROM/GAME.NES NO ES COMPATIBLE.", "THE ROM IN /ROM/GAME.NES IS NOT SUPPORTED."},
++        {"ELIGE TU ARCHIVO .NES EN CARGAR ROM.", "CHOOSE YOUR .NES FILE WITH LOAD ROM."},
++        {"LA ROM ELEGIDA NO ES COMPATIBLE.", "THE SELECTED ROM IS NOT SUPPORTED."},
+         {"PREPARACION CANCELADA.", "PREPARATION CANCELED."},
+-        {"NO SE PUDO PREPARAR /ROM/GAME.NES.", "COULD NOT PREPARE /ROM/GAME.NES."}
++        {"NO SE PUDO PREPARAR LA ROM.", "COULD NOT PREPARE THE ROM."}
+     };
+     const bool colon = !text.empty() && text.back() == ':';
+     if (colon) text.pop_back();
+--- a/src/common/backends/imgui/launcher_imgui.cpp
++++ b/src/common/backends/imgui/launcher_imgui.cpp
+@@ -14448,13 +14448,13 @@
+                 m->arcade_menu_notice = "No se pudo abrir el selector de ROM.";
+ #else
+             } else if (result == 0) {
+-                m->arcade_menu_notice = "Pon tu ROM en /rom/game.nes";
++                m->arcade_menu_notice = "Elige tu archivo .nes en Cargar ROM.";
+             } else if (result == -2) {
+-                m->arcade_menu_notice = "La ROM de /rom/game.nes no es compatible.";
++                m->arcade_menu_notice = "La ROM elegida no es compatible.";
+             } else if (result == -3) {
+                 m->arcade_menu_notice = "Preparación cancelada.";
+             } else {
+-                m->arcade_menu_notice = "No se pudo preparar /rom/game.nes.";
++                m->arcade_menu_notice = "No se pudo preparar la ROM.";
+ #endif
+             }
+             break;

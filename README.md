@@ -10,7 +10,7 @@
 **Android ARM64 1.0.9-android.1** · [Descargar APK](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.9/ArcadeBros1983-Recomp-1.0.9-android.1-arm64-v8a.apk) · [Guía de instalación y compilación](tools/android/README.md)
 
 El menú principal se abre con
-`Bin/ArcadeNativeHost.exe` antes de importar la ROM. El menú reúne los
+`ArcadeBros1983Recomp.exe` en el portable de esta rama. El menú reúne los
 cuatro modos de juego, Opciones, Cargar ROM y Salir. La partida y la
 pausa se muestran en esa misma ventana.
 
@@ -21,13 +21,13 @@ sin fines comerciales y sin afiliación con Nintendo.
 
 ## Descargar y jugar
 
-Descarga `ArcadeBros1983-Recomp-v1.0.9-Windows-x64.zip`. [Release v1.0.9 y archivos SHA-256](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.9)
+En el portable de esta rama:
 
-1. Extrae el ZIP completo en una carpeta con permiso de escritura.
-2. Guarda tu ROM compatible de Mario Bros. (NES) como `rom/game.nes` en la
-   carpeta extraída.
-3. Abre `Bin/ArcadeNativeHost.exe` y elige **Cargar ROM**.
-4. Cuando termine la preparación, elige jugadores y modo.
+1. Extrae el ZIP y abre `ArcadeBros1983Recomp.exe`.
+2. Elige **Cargar ROM** y selecciona tu archivo `.nes` desde la carpeta donde lo guardas.
+3. Cuando termine la primera preparación, elige jugadores y modo. Las siguientes aperturas reutilizan el módulo guardado en `Datos`.
+
+La [versión publicada v1.0.9](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.9) usa el ejecutable anterior `Bin/ArcadeNativeHost.exe` y la ruta `rom/game.nes`.
 
 Requisitos del paquete: **Windows 10 versión 1903 o posterior, o Windows 11,
 x64**, componentes multimedia de Windows y un controlador gráfico compatible
@@ -45,10 +45,16 @@ reutilizar el módulo preparado. El proyecto no proporciona archivos ni enlaces
 de descarga de ROMs.
 
 El ZIP y el APK tienen su archivo `.sha256`. El ZIP también lleva
-`MANIFIESTO-SHA256.txt`, con las huellas de sus archivos originales.
+`Bin/Documentacion/MANIFIESTO-SHA256.txt`, con las huellas de sus archivos originales.
 
 Para actualizar, cierra el programa, extrae el ZIP en una carpeta nueva y
-copia `Datos` y tu archivo `rom/game.nes` de la instalación anterior.
+copia `Datos` junto al ejecutable. Si antes usabas `rom/game.nes`, también puedes elegir ese archivo desde **Cargar ROM**.
+
+## Cambios del portable en desarrollo
+
+- El ejecutable está en la raíz y las herramientas, recursos y avisos están en `Bin`.
+- El importador conserva sólo las cabeceras utilizadas por el módulo nativo de esta revisión. La preparación sigue funcionando sin conexión.
+- En **Gráficos → Relación de aspecto** puedes elegir **Nativa**, **1:1**, **4:3**, **16:9** o **Estirar**. Estirar ocupa el interior completo del marco.
 
 ## Cambios de v1.0.9
 
@@ -195,9 +201,8 @@ archivo personal fuera de `Datos/Music` y reinicia el juego.
 
 ```text
 ArcadeBros1983Recomp/
-├── Bin/                         motor, herramientas, recursos y avisos
-│   └── ArcadeNativeHost.exe     ejecutable del juego
-├── rom/                         carpeta donde el jugador añade game.nes
+├── ArcadeBros1983Recomp.exe     abre el juego
+├── Bin/                         motor, herramientas, recursos y documentación
 └── Datos/                       creado al usar el programa
     ├── Cache/                   ROM, código generado y módulo privados
     ├── ROM/                     copia de ROM para futuras versiones
