@@ -10,6 +10,7 @@
 #include "android_display.h"
 #include "arcade_language.h"
 #include "cyc_settings.h"
+#include "cyc_recomp.h"
 
 static const char rom_file[] = "game.nes";
 static SDL_Window *window;
@@ -68,7 +69,7 @@ int arcade_menu_action(int action)
     if (action < 0) return request_rom() ? ARCADE_IMPORT_PENDING : ARCADE_IMPORT_ERROR;
     if (!arcade_menu_rom_ready()) return ARCADE_IMPORT_MISSING;
     mode = action;
-    SDL_Log("Arcade Bros: modo %d listo; módulo nativo Android.", action);
+    SDL_Log("Arcade Bros: modo %d listo.", action);
     return ARCADE_IMPORT_READY;
 }
 
@@ -80,6 +81,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "No se pudo abrir el almacenamiento de Arcade Bros.");
         return 2;
     }
+    if (!cyc_native_display_name) cyc_native_display_name = "Arcade Bros 1983 Recomp";
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");

@@ -5,8 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Ninja,
     [Parameter(Mandatory)][string]$JavaHome,
     [Parameter(Mandatory)][string]$Python,
-    [Parameter(Mandatory)][string]$Recompiler,
-    [Parameter(Mandatory)][string]$Rom,
+    [string]$Recompiler,
+    [string]$Rom,
     [Parameter(Mandatory)][string]$BuildDirectory,
     [string]$SigningKey,
     [ValidateSet('arm64-v8a', 'x86_64')][string]$Abi = 'arm64-v8a',
@@ -14,6 +14,7 @@ param(
     [string]$BuildTools = '36.0.0'
 )
 $ErrorActionPreference = 'Stop'
+if ([bool]$Rom -ne [bool]$Recompiler) { throw 'La compilación privada requiere tanto -Rom como -Recompiler.' }
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $env:JAVA_HOME = $JavaHome
 $build = (New-Item -ItemType Directory -Path $BuildDirectory -Force).FullName
@@ -77,6 +78,7 @@ $sdlJava = Join-Path $SdlSource 'android-project/app/src/main/java/org/libsdl/ap
 $java = @((Get-ChildItem -LiteralPath $sdlJava -File -Filter '*.java').FullName)
 if ($java.Count -lt 2) { throw 'Faltan las clases de SDL para Android.' }
 $java += Join-Path $PSScriptRoot 'ArcadeActivity.java'
+$java += Join-Path $PSScriptRoot 'BundledAssets.java'
 Invoke-Native (Join-Path $javaBin 'javac.exe') (@('--release', '8', '-encoding', 'UTF-8',
     '-classpath', $androidJar, '-d', $classes) + $java)
 $jar = Join-Path $stage 'classes.jar'
@@ -102,7 +104,8 @@ if (!(Test-Path -LiteralPath $key)) {
         '-dname', 'CN=Arcade Bros Android Test,O=Development,C=CL', '-keyalg', 'RSA',
         '-keysize', '2048', '-validity', '10000')
 }
-$apk = Join-Path $build ("ArcadeBros1983-Recomp-$version-$Abi.apk")
+$variant = if ($Rom) { '' } else { '-portable' }
+$apk = Join-Path $build ("ArcadeBros1983-Recomp-$version-$Abi$variant.apk")
 Invoke-Native (Join-Path $sdkBin 'apksigner.bat') @('sign', '--ks', $key, '--ks-key-alias',
     'arcadeandroiddebug', '--ks-pass', 'pass:android', '--key-pass', 'pass:android',
     '--out', $apk, $aligned)

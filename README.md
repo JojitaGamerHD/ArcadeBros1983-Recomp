@@ -52,6 +52,8 @@ copia `Datos` junto al ejecutable. Si antes usabas `rom/game.nes`, también pued
 
 ## Cambios del portable en desarrollo
 
+En Android, la candidata ARM64 permite elegir tu archivo `.nes` y reutiliza los recursos instalados al abrir la app. [Guía de Android y variantes de compilación](tools/android/README.md)
+
 - El ejecutable está en la raíz y las herramientas, recursos y avisos están en `Bin`.
 - El importador conserva sólo las cabeceras utilizadas por el módulo nativo de esta revisión. La preparación sigue funcionando sin conexión.
 - En **Gráficos → Relación de aspecto** puedes elegir **Nativa**, **1:1**, **4:3**, **16:9** o **Estirar**. Estirar ocupa el interior completo del marco.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ArcadeBrosAndroid VERSION 1.0.9 LANGUAGES C CXX)
+project(ArcadeBrosAndroid VERSION 1.0.10 LANGUAGES C CXX)
 
 if(NOT ANDROID)
     message(FATAL_ERROR "Use the Android NDK toolchain.")
@@ -10,26 +10,34 @@ set(CYC "${ENGINE}/runner/cyc")
 set(SDL_SOURCE "" CACHE PATH "SDL2 source checkout including android-project")
 set(ARCADE_ROM "" CACHE FILEPATH "Private supported ROM used to generate the native module")
 set(ARCADE_RECOMPILER "" CACHE FILEPATH "NESRecomp executable for the build computer")
-foreach(path IN ITEMS "${SDL_SOURCE}/CMakeLists.txt" "${ARCADE_ROM}" "${ARCADE_RECOMPILER}")
-    if(NOT EXISTS "${path}")
-        message(FATAL_ERROR "Required Android build input does not exist: ${path}")
+if(NOT EXISTS "${SDL_SOURCE}/CMakeLists.txt")
+    message(FATAL_ERROR "Set SDL_SOURCE to the SDL2 source directory.")
+endif()
+if(ARCADE_ROM OR ARCADE_RECOMPILER)
+    foreach(path IN ITEMS "${ARCADE_ROM}" "${ARCADE_RECOMPILER}")
+        if(NOT EXISTS "${path}")
+            message(FATAL_ERROR "Required Android build input does not exist: ${path}")
+        endif()
+    endforeach()
+    file(SHA256 "${ARCADE_ROM}" ROM_SHA256)
+    if(NOT ROM_SHA256 STREQUAL "a2a0aa437a735cd36ed29a8e7c5b3dfa10590c6203e893f1668c7995bad2b309")
+        message(FATAL_ERROR "The private ROM is not the supported revision.")
     endif()
-endforeach()
-file(SHA256 "${ARCADE_ROM}" ROM_SHA256)
-if(NOT ROM_SHA256 STREQUAL "a2a0aa437a735cd36ed29a8e7c5b3dfa10590c6203e893f1668c7995bad2b309")
-    message(FATAL_ERROR "The private ROM is not the supported revision.")
-endif()
 
-find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
-set(GENERATED "${CMAKE_CURRENT_BINARY_DIR}/private-module")
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${ENGINE}/tools/cyc/prepare_project.py"
-    --rom "${ARCADE_ROM}" --recompiler "${ARCADE_RECOMPILER}"
-    --out "${GENERATED}" --game "${ARCADE_ROOT}/game.toml"
-    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
-if(NOT result EQUAL 0)
-    message(FATAL_ERROR "Android module generation failed:${output}\n${error}")
+    find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+    set(GENERATED "${CMAKE_CURRENT_BINARY_DIR}/private-module")
+    execute_process(COMMAND "${Python3_EXECUTABLE}" "${ENGINE}/tools/cyc/prepare_project.py"
+        --rom "${ARCADE_ROM}" --recompiler "${ARCADE_RECOMPILER}"
+        --out "${GENERATED}" --game "${ARCADE_ROOT}/game.toml"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "Android module generation failed:${output}\n${error}")
+    endif()
+    include("${GENERATED}/sources.cmake")
+else()
+    # Portable APK: the user selects the cartridge on the device.
+    set(CYC_PROJECT_SOURCES "${CYC}/cyc_native_none.c")
 endif()
-include("${GENERATED}/sources.cmake")
 
 set(SDL_SHARED ON CACHE BOOL "" FORCE)
 set(SDL_STATIC OFF CACHE BOOL "" FORCE)
