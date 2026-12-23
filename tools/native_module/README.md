@@ -10,8 +10,8 @@ se puede indicar su directorio con `-Compilador`.
 
 El resultado contiene ZIP, SHA256, manifiesto de archivos y una copia extraida
 limpia. El script comprueba la lista de archivos permitidos y todos los hashes
-dentro del ZIP y después de extraerlo. La carpeta `rom` se entrega vacía.
-Ejecuta `Bin/ArcadeNativeHost.exe` de la copia extraída para probar el menú.
+dentro del ZIP y después de extraerlo. `rom` se entrega sin ROM y `data` solo
+contiene una nota de uso. Ejecuta el lanzador de la raíz para probar el menú.
 
 Las siguientes secciones conservan las pruebas progresivas que validan la
 separacion del motor, la importacion y la interfaz.
@@ -48,24 +48,24 @@ construye el motor genérico con SDL, el menú principal, récord persistente,
 música opcional y suavizado experimental. Genera una carpeta
 `build/l102-.../portable` para pruebas locales.
 
-`Bin/ArcadeNativeHost.exe` abre el menú principal sin ROM y conserva la misma
+`assets/ArcadeNativeHost.exe` abre el menú principal sin ROM y conserva la misma
 ventana al comenzar una partida o al volver desde la pausa. Coloca tu ROM
-compatible en `rom/game.nes`, junto a la carpeta `Bin` del portable, y elige
-**Cargar ROM**. El menú indica si falta el archivo. La preparación muestra el
+compatible en `rom/Mario Bros..nes` o elige **Cargar ROM** desde el menú. El
+menú indica si falta el archivo. La preparación muestra el
 progreso y permite cancelar el importador. En aperturas posteriores se
 reutiliza el módulo si el kit, la DLL y la ROM coinciden con el recibo local.
-`Bin/kit-id.txt` identifica la versión del kit.
+`assets/kit-id.txt` identifica la versión del kit.
 
-`Bin` contiene el motor y las herramientas genericas. `Datos/Cache` contiene
-la ROM y la DLL privadas; `Datos/config.ini` y `Datos/Records` guardan ajustes
-y records. La musica aportada por el usuario se busca en `Datos/Music/stage1.m4a`;
+`assets` contiene el motor, los recursos y las herramientas genericas. `data/Cache`
+contiene la ROM y la DLL privadas; `data/config.ini` y `data/Records` guardan ajustes
+y records. La musica aportada por el usuario se busca en `data/Music/stage1.m4a`;
 se conserva la ruta anterior junto al ejecutable como alternativa compatible.
-El script de prueba copia la pista local a Datos y activa su opcion si existe.
+El script de prueba copia la pista local a data y activa su opcion si existe.
 
 La prueba verifica el menú principal y Opciones antes de importar la ROM.
 Comprueba después la primera importación, la reutilización de la caché, el
 rechazo de otra ROM, la equivalencia de 960 fotogramas y audio, las dependencias
-y la integridad de `Bin`. Captura el menú principal mediante `LNG_SCRIPT`, y
+y la integridad de `assets`. Captura el menú principal mediante `LNG_SCRIPT`, y
 el juego y su pausa mediante el servidor TCP local de pruebas. La apertura
 normal deja ese puerto desactivado.
 
@@ -75,7 +75,7 @@ una copia extraída limpia del ZIP:
 ```powershell
 $portable = 'C:\ruta\a\la\copia\extraida'
 .\tools\native_module\verificar_ventana.ps1 -SoloMenu `
-    -Ejecutable (Join-Path $portable 'Bin/ArcadeNativeHost.exe') `
+    -Ejecutable (Join-Path $portable 'assets/ArcadeNativeHost.exe') `
     -Salida (Join-Path $PWD 'build/menu-sin-rom')
 ```
 

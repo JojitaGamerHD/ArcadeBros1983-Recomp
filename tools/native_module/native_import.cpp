@@ -466,6 +466,8 @@ struct Prepared {
     bool reused;
 };
 
+fs::path package_directory(const fs::path& kit);
+
 Prepared prepare(HWND owner, bool headless, const fs::path& rom, const fs::path& kit, const fs::path& data) {
     if (!compatible_rom(rom))
         throw Failure{2, L"ROM no compatible. Selecciona la revision compatible de Mario Bros. (1983).", {}};
@@ -504,18 +506,70 @@ Prepared prepare(HWND owner, bool headless, const fs::path& rom, const fs::path&
 
     // Retain a private ROM for later kit versions, without replacing any user file.
     std::error_code ignored;
-    fs::path stored_directory = data / L"ROM";
+    fs::path stored_directory = package_directory(kit) / L"rom";
     fs::create_directories(stored_directory, ignored);
     fs::path stored = stored_directory / L"Mario Bros..nes";
-    if (!ignored && plain_directory(stored_directory) && GetFileAttributesW(stored.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    if (!ignored && plain_directory(stored_directory) && !compatible_rom(stored)) {
+        if (plain_file(stored)) {
+            SetFileAttributesW(stored.c_str(), FILE_ATTRIBUTE_NORMAL);
+            DeleteFileW(stored.c_str());
+        }
         CopyFileW((cache / L"game.nes").c_str(), stored.c_str(), TRUE);
     }
     return {cache, false};
 }
 
 fs::path package_directory(const fs::path& kit) {
-    const bool packaged = CompareStringOrdinal(kit.filename().c_str(), -1, L"Bin", -1, TRUE) == CSTR_EQUAL;
+    const bool packaged = CompareStringOrdinal(kit.filename().c_str(), -1, L"Bin", -1, TRUE) == CSTR_EQUAL ||
+        CompareStringOrdinal(kit.filename().c_str(), -1, L"assets", -1, TRUE) == CSTR_EQUAL;
     return packaged ? kit.parent_path() : kit;
+}
+
+void copy_missing_tree(const fs::path& source, const fs::path& destination) {
+    if (!plain_directory(source)) return;
+    ensure_directory(destination);
+    std::error_code error;
+    const fs::directory_iterator entries(source, error);
+    if (error) throw Failure{1, L"No se pudieron leer los datos de la versión anterior.", {}};
+    for (const auto& entry : entries) {
+        const fs::path target = destination / entry.path().filename();
+        if (plain_directory(entry.path())) {
+            copy_missing_tree(entry.path(), target);
+            continue;
+        }
+        if (!plain_file(entry.path()) || plain_file(target) || plain_directory(target)) continue;
+        if (!CopyFileW(entry.path().c_str(), target.c_str(), TRUE)) {
+            const DWORD error = GetLastError();
+            if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS)
+                throw Failure{1, L"No se pudieron conservar los datos de la versión anterior.", {}};
+        }
+    }
+}
+
+void prepare_portable_layout(const fs::path& package, const fs::path& data) {
+    ensure_directory(data);
+    const fs::path rom_directory = package / L"rom";
+    ensure_directory(rom_directory);
+    const fs::path marker = data / L".migracion-v1.1";
+    if (!plain_file(marker)) {
+        copy_missing_tree(package / L"Datos", data);
+        write_new(marker, "Arcade Bros portable layout v1.1\n");
+        SetFileAttributesW(marker.c_str(), FILE_ATTRIBUTE_HIDDEN);
+    }
+
+    const fs::path destination = rom_directory / L"Mario Bros..nes";
+    if (compatible_rom(destination)) return;
+    for (const fs::path& old_rom : {package / L"Datos/ROM/Mario Bros..nes", rom_directory / L"game.nes"}) {
+        if (compatible_rom(old_rom)) {
+            if (plain_file(destination)) {
+                SetFileAttributesW(destination.c_str(), FILE_ATTRIBUTE_NORMAL);
+                DeleteFileW(destination.c_str());
+            }
+            if (!CopyFileW(old_rom.c_str(), destination.c_str(), TRUE))
+                throw Failure{1, L"No se pudo conservar la ROM de la instalación anterior.", {}};
+            return;
+        }
+    }
 }
 
 void set_paths(ArcadeImportPaths& paths, const fs::path& data, const fs::path& cache = {}) {
@@ -558,9 +612,9 @@ ArcadeImportStatus import_paths(HWND owner, ArcadeImportPaths& paths, ImportActi
     try {
         const fs::path kit = executable_directory();
         const fs::path package = package_directory(kit);
-        const fs::path data = package / L"Datos";
+        const fs::path data = package / L"data";
+        prepare_portable_layout(package, data);
         set_paths(paths, data);
-        ensure_directory(data);
         if (action != ImportAction::Load) {
             if (plain_file(kit / L"kit-id.txt")) {
                 if (auto cache = reusable_cache(data / L"Cache", kit_id(kit))) {
@@ -574,7 +628,7 @@ ArcadeImportStatus import_paths(HWND owner, ArcadeImportPaths& paths, ImportActi
         if (action == ImportAction::Load) {
             rom = select_rom(owner);
         } else {
-            rom = data / L"ROM/Mario Bros..nes";
+            rom = package / L"rom/Mario Bros..nes";
             if (!compatible_rom(rom)) rom = package / L"rom/game.nes";
             if (!compatible_rom(rom)) return ARCADE_IMPORT_MISSING;
         }

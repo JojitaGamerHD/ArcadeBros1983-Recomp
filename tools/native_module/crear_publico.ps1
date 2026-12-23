@@ -1,7 +1,7 @@
 param(
     [string]$Compilador,
     [string]$Python,
-    [string]$Version='1.0.10-rc.1'
+    [string]$Version='1.1.0'
 )
 $ErrorActionPreference='Stop'
 # Windows PowerShell targets an older .NET compatibility profile by default.
@@ -35,7 +35,9 @@ $dev=Join-Path $build 'dev'
 $sdk=Join-Path $build 'sdk'
 $nombre='ArcadeBros1983-Recomp-v'+$Version+'-Windows-x64'
 $stage=Join-Path (Join-Path $build 'stage') $nombre
-$kit=Join-Path $stage 'Bin'
+$kit=Join-Path $stage 'assets'
+$romDirectory=Join-Path $stage 'rom'
+$dataDirectory=Join-Path $stage 'data'
 $launcher='ArcadeBros1983Recomp.exe'
 $docs=Join-Path $kit 'Documentacion'
 $system32=Join-Path $env:SystemRoot 'System32'
@@ -92,7 +94,7 @@ function Validar-Ruta([string]$Ruta) {
             $parte -match '[<>"|?*]' -or $parte -match '^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9]|LPT[1-9])(?:\.|$)') { throw ('Componente de ruta inseguro: '+$Ruta) }
     }
 }
-$archivosBin=@('ArcadeNativeHost.exe','ArcadeNativeHost.lib','ArcadePrepare.exe','NESRecomp.exe','SDL2.dll',
+$archivosKit=@('ArcadeNativeHost.exe','ArcadeNativeHost.lib','ArcadePrepare.exe','NESRecomp.exe','SDL2.dll',
     'game.toml','module_entry.c','protocol.h','kit-id.txt','compiler/bin/clang.exe','compiler/bin/lld-link.exe')
 $assets=@('assets/fonts/LatoLatin-Bold.ttf','assets/fonts/LatoLatin-Regular.ttf','assets/fonts/NotoSansSymbols2-Regular.ttf',
     'assets/fonts/OpenMoji-black-glyf.ttf','assets/fonts/PixelifySans.ttf','assets/fonts/OFL-PixelifySans.txt',
@@ -101,10 +103,11 @@ $assets=@('assets/fonts/LatoLatin-Bold.ttf','assets/fonts/LatoLatin-Regular.ttf'
     'assets/img/pad_nes.tga','assets/img/verdict_bad.tga','assets/img/verdict_none.tga','assets/img/verdict_ok.tga','assets/img/verdict_warn.tga',
     'assets/music/overworld-theme.wav')
 function Permitido([string]$Relativo) {
-    if ($Relativo -cin @($launcher,'Bin/Documentacion/LEEME.txt','Bin/Documentacion/SOURCES.txt','Bin/Documentacion/MANIFIESTO-SHA256.txt')) { return $true }
-    if (!$Relativo.StartsWith('Bin/',[StringComparison]::Ordinal)) { return $false }
-    $r=$Relativo.Substring(4)
-    if ($r -cin $archivosBin -or $r -cin $assets) { return $true }
+    if ($Relativo -cin @($launcher,'assets/Documentacion/LEEME.txt','assets/Documentacion/SOURCES.txt','assets/Documentacion/MANIFIESTO-SHA256.txt',
+        'rom/LEEME.txt','data/LEEME.txt')) { return $true }
+    if (!$Relativo.StartsWith('assets/',[StringComparison]::Ordinal)) { return $false }
+    $r=$Relativo.Substring(7)
+    if ($r -cin $archivosKit -or $r -cin $assets) { return $true }
     if ($r -cmatch '^sdk/(common|runner/cyc|runner/include)/.+\.h$') { return $true }
     if ($r -cmatch '^licenses/.+\.(txt|md|html)$') { return $true }
     if ($r -cmatch '^compiler/lib/clang/[0-9.]+/include/(.+)$') {
@@ -147,8 +150,8 @@ Write-Host '2/6 Compilando los ejecutables genericos, sin consultar una ROM...'
 [void](Ejecutar $Python @('-I',(Join-Path $PSScriptRoot 'prepare_sdk.py'),$engine,$sdk) 'preparar-sdk')
 if (@(Get-ChildItem -LiteralPath $sdk -File -Recurse | Where-Object {$_.Extension -cne '.h'}).Count) { throw 'El SDK generico contiene archivos distintos de headers.' }
 
-Write-Host '3/6 Montando una carpeta nueva con herramientas, assets y avisos...'
-New-Item -ItemType Directory -Path $kit,(Join-Path $kit 'compiler/bin'),(Join-Path $kit 'compiler/lib/clang'),$docs | Out-Null
+Write-Host '3/6 Montando el portable con el ejecutable principal y tres carpetas de trabajo...'
+New-Item -ItemType Directory -Path $kit,(Join-Path $kit 'compiler/bin'),(Join-Path $kit 'compiler/lib/clang'),$docs,$romDirectory,$dataDirectory | Out-Null
 Copy-Item -LiteralPath (Join-Path $dev ('Release/'+$launcher)) -Destination $stage
 foreach ($f in @('ArcadeNativeHost.exe','ArcadeNativeHost.lib','ArcadePrepare.exe','NESRecomp.exe','SDL2.dll')) {
     Copy-Item -LiteralPath (Join-Path $dev ('Release/'+$f)) -Destination (Join-Path $kit $f)
@@ -164,6 +167,8 @@ Copy-Item -LiteralPath (Join-Path $recurso 'include') -Destination (Join-Path $d
 Copy-Item -LiteralPath (Join-Path $dev 'Release/assets') -Destination (Join-Path $kit 'assets') -Recurse
 Copy-Item -LiteralPath (Join-Path $publico 'licenses') -Destination (Join-Path $kit 'licenses') -Recurse
 foreach ($f in @('LEEME.txt','SOURCES.txt')) { Copy-Item -LiteralPath (Join-Path $publico $f) -Destination (Join-Path $docs $f) }
+Set-Content -LiteralPath (Join-Path $romDirectory 'LEEME.txt') -Encoding utf8 -Value 'Puedes guardar aquí tu ROM compatible. También puedes seleccionarla desde el menú Cargar ROM.'
+Set-Content -LiteralPath (Join-Path $dataDirectory 'LEEME.txt') -Encoding utf8 -Value 'Aquí se guardan tus ajustes, récords, registros y la preparación local. Conserva esta carpeta al actualizar.'
 foreach ($f in @(Inventario $stage)) {
     Validar-Ruta $f.Path
     if (!(Permitido $f.Path)) { throw ('Archivo fuera de la lista publica: '+$f.Path) }
@@ -171,7 +176,7 @@ foreach ($f in @(Inventario $stage)) {
 if (@(Get-ChildItem -LiteralPath $stage -Recurse -Force | Where-Object {
     ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($_.PSIsContainer -and $_.Name -ieq 'Datos')
 }).Count) { throw 'La carpeta publica contiene Datos o enlaces de sistema de archivos.' }
-foreach ($r in $archivosBin) { if ($r -ne 'kit-id.txt' -and !(Test-Path -LiteralPath (Join-Path $kit $r) -PathType Leaf)) { throw ('Falta componente del kit: '+$r) } }
+foreach ($r in $archivosKit) { if ($r -ne 'kit-id.txt' -and !(Test-Path -LiteralPath (Join-Path $kit $r) -PathType Leaf)) { throw ('Falta componente del kit: '+$r) } }
 foreach ($r in $assets) { if (!(Test-Path -LiteralPath (Join-Path $kit $r) -PathType Leaf)) { throw ('Falta asset: '+$r) } }
 $kitLineas=@(Inventario $kit | ForEach-Object {$_.Path+':'+$_.SHA256})
 $sha=[Security.Cryptography.SHA256]::Create()
@@ -235,13 +240,19 @@ if ($extraidos.Count -ne $esperados.Count) { throw 'La extraccion cambio la cant
 foreach ($f in $extraidos) {
     if (!$esperados.ContainsKey($f.Path) -or $f.SHA256 -cne $esperados[$f.Path].SHA256 -or $f.Bytes -ne $esperados[$f.Path].Bytes) { throw ('Archivo extraido distinto: '+$f.Path) }
 }
-if (Test-Path -LiteralPath (Join-Path $copia 'Datos')) { throw 'La extraccion publica contiene Datos.' }
+foreach ($required in @('assets','rom','data')) {
+    if (!(Test-Path -LiteralPath (Join-Path $copia $required) -PathType Container)) { throw ('Falta la carpeta portable '+$required+'.') }
+}
+if ((Test-Path -LiteralPath (Join-Path $copia 'Bin')) -or
+    (Test-Path -LiteralPath (Join-Path $copia 'Datos'))) {
+    throw 'La extracción pública conserva carpetas del formato anterior.'
+}
 Write-Host '6/6 Guardando el resultado de la candidata publica...'
 $resumen=[ordered]@{Zip=$zip;Sha256=$zipSha;CarpetaPrueba=$copia;Juego=(Join-Path $copia $launcher);
-    Kit=(Join-Path $copia 'Bin');Manifest=(Join-Path $copia 'Bin/Documentacion/MANIFIESTO-SHA256.txt');Version=$Version;RuntimeGenerico=$true}
+    Kit=(Join-Path $copia 'assets');Manifest=(Join-Path $copia 'assets/Documentacion/MANIFIESTO-SHA256.txt');Version=$Version;RuntimeGenerico=$true}
 [IO.File]::WriteAllText((Join-Path $build 'resultado.json'),($resumen|ConvertTo-Json),$utf8)
 Write-Host 'PAQUETE PUBLICO PREPARADO' -ForegroundColor Green
 Write-Host ('ZIP: '+$zip)
 Write-Host ('SHA256: '+$zipSha)
 Write-Host ('Copia limpia para probar: '+$resumen.Juego)
-Write-Host 'La candidata no incluye Datos ni se ha ejecutado con una ROM o publicado en GitHub.'
+Write-Host 'La candidata no incluye datos privados ni una ROM; no se ha ejecutado con una ROM ni publicado en GitHub.'

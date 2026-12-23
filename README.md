@@ -5,7 +5,9 @@
 [![Estado](https://img.shields.io/badge/estado-Completo-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 [![Plataformas](https://img.shields.io/badge/plataformas-Windows%20x64%20%7C%20Android%20ARM64-blue)](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp)
 
-**Windows x64 v1.0.9** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.9/ArcadeBros1983-Recomp-v1.0.9-Windows-x64.zip)
+**Windows x64 v1.1.0** · [Descargar ZIP](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.1.0/ArcadeBros1983-Recomp-v1.1.0-Windows-x64.zip) · portable con ejecutable identificable y carpetas `assets`, `rom` y `data`.
+
+**Windows x64 v1.0.9** · [Descargar ZIP anterior](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.9/ArcadeBros1983-Recomp-v1.0.9-Windows-x64.zip)
 
 **Android ARM64 1.0.9-android.1** · [Descargar APK](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/download/v1.0.9/ArcadeBros1983-Recomp-1.0.9-android.1-arm64-v8a.apk) · [Guía de instalación y compilación](tools/android/README.md)
 
@@ -14,8 +16,10 @@ El menú principal se abre con
 cuatro modos de juego, Opciones, Cargar ROM y Salir. La partida y la
 pausa se muestran en esa misma ventana.
 
-El repositorio contiene fuentes, scripts y parches. El ZIP contiene el motor
-y las herramientas genéricas. Cada jugador aporta su propia ROM compatible.
+El repositorio contiene fuentes, scripts y parches. En el portable v1.1.0,
+`ArcadeBros1983Recomp.exe` queda en la raíz; `assets` contiene el motor y sus
+herramientas, `rom` conserva la copia local de la ROM y `data` guarda ajustes,
+récords y la caché de preparación. Cada jugador aporta su propia ROM compatible.
 El proyecto es independiente,
 sin fines comerciales y sin afiliación con Nintendo.
 
@@ -25,7 +29,7 @@ En el portable de esta rama:
 
 1. Extrae el ZIP y abre `ArcadeBros1983Recomp.exe`.
 2. Elige **Cargar ROM** y selecciona tu archivo `.nes` desde la carpeta donde lo guardas.
-3. Cuando termine la primera preparación, elige jugadores y modo. Las siguientes aperturas reutilizan el módulo guardado en `Datos`.
+3. Cuando termine la primera preparación, elige jugadores y modo. Las siguientes aperturas reutilizan el módulo guardado en `data`.
 
 La [versión publicada v1.0.9](https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp/releases/tag/v1.0.9) usa el ejecutable anterior `Bin/ArcadeNativeHost.exe` y la ruta `rom/game.nes`.
 
@@ -45,16 +49,21 @@ reutilizar el módulo preparado. El proyecto no proporciona archivos ni enlaces
 de descarga de ROMs.
 
 El ZIP y el APK tienen su archivo `.sha256`. El ZIP también lleva
-`Bin/Documentacion/MANIFIESTO-SHA256.txt`, con las huellas de sus archivos originales.
+`assets/Documentacion/MANIFIESTO-SHA256.txt`, con las huellas de sus archivos originales.
 
-Para actualizar, cierra el programa, extrae el ZIP en una carpeta nueva y
-copia `Datos` junto al ejecutable. Si antes usabas `rom/game.nes`, también puedes elegir ese archivo desde **Cargar ROM**.
+Para actualizar a v1.1.0, cierra el programa, extrae el ZIP y abre el ejecutable
+de la raíz. Si extraes sobre la instalación anterior, la primera apertura
+conserva su carpeta `Datos`; si usas una carpeta nueva, copia allí `Datos`
+antes de iniciar. Las ROM seleccionadas se guardan en `rom`. Conserva `data`
+y `rom` al actualizar.
 
 ## Cambios del portable en desarrollo
 
 En Android, la candidata ARM64 permite elegir tu archivo `.nes` y reutiliza los recursos instalados al abrir la app. [Guía de Android y variantes de compilación](tools/android/README.md)
 
-- El ejecutable está en la raíz y las herramientas, recursos y avisos están en `Bin`.
+- En Windows, el ejecutable principal está en la raíz. El paquete muestra `assets`, `rom` y `data`; los ejecutables auxiliares quedan dentro de `assets`.
+- La ROM se valida y se copia a `rom` después de seleccionarla. El ZIP no contiene ROM.
+- `data` conserva ajustes, récords, música opcional, registros y la preparación reutilizable.
 - El importador conserva sólo las cabeceras utilizadas por el módulo nativo de esta revisión. La preparación sigue funcionando sin conexión.
 - En **Gráficos → Relación de aspecto** puedes elegir **Nativa**, **1:1**, **4:3**, **16:9** o **Estirar**. Estirar ocupa el interior completo del marco.
 
@@ -183,10 +192,10 @@ Desde la v1.0.5, activa **Opciones → Audio → Música de fondo** para escucha
 [Fuente y licencia de la pista](https://opengameart.org/content/overworld-theme-0)
 
 Para usar tu propia música, guarda un archivo M4A compatible con Media
-Foundation con este nombre en la carpeta extraída.
+Foundation con este nombre en la carpeta `data`.
 
 ```text
-Datos/Music/stage1.m4a
+data/Music/stage1.m4a
 ```
 
 El archivo personal tiene prioridad sobre la pista incluida. Esta ruta
@@ -197,26 +206,22 @@ La pista empieza después de la introducción original de cada fase y se repite
 en bucle. Continúa al perder una vida y durante la espera de reaparición.
 Game Over la detiene; el menú de pausa conserva su posición. Los efectos y
 volúmenes de NES se mantienen. Para volver a la pista incluida, mueve tu
-archivo personal fuera de `Datos/Music` y reinicia el juego.
+archivo personal fuera de `data/Music` y reinicia el juego.
 
 ## Carpetas del portable
 
 ```text
-ArcadeBros1983Recomp/
+ArcadeBros1983-Recomp-v1.1.0-Windows-x64/
 ├── ArcadeBros1983Recomp.exe     abre el juego
-├── Bin/                         motor, herramientas, recursos y documentación
-└── Datos/                       creado al usar el programa
-    ├── Cache/                   ROM, código generado y módulo privados
-    ├── ROM/                     copia de ROM para futuras versiones
-    ├── config.ini               ajustes compartidos
-    ├── Records/                 récord personal
-    ├── Music/                   pista opcional aportada por el usuario
-    └── Logs/                    registros de preparación
+├── assets/                      motor, recursos, herramientas y avisos
+├── rom/                         ROM compatible elegida por el usuario
+└── data/                        ajustes, récords, caché y registros
 ```
 
-Conserva `Datos` para mantener ajustes y récords. Si la preparación falla,
-el mensaje indica dónde encontrar su registro. El importador conserva las
-preparaciones anteriores y reserva una carpeta nueva para cada intento.
+Conserva `data` y `rom` para mantener ajustes, récords y la ROM seleccionada.
+Si la preparación falla, el mensaje indica dónde encontrar su registro. El
+importador conserva las preparaciones anteriores y reserva una carpeta nueva
+para cada intento.
 
 ## Cómo funciona
 
@@ -305,7 +310,7 @@ variar según la escena, el equipo y la frecuencia de pantalla.
 - **Interfaz:** [RetroPortingToolKit y colaboradores de recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui).
 - **Compilación local:** LLVM/Clang/LLD y sus componentes.
 
-Los avisos de bibliotecas, fuentes y recursos están en `Bin/licenses` dentro
+Los avisos de bibliotecas, fuentes y recursos están en `assets/licenses` dentro
 del ZIP y en el [índice de componentes del repositorio](tools/native_module/public/licenses/README-NOTICES.md).
 NESRecomp se distribuye bajo PolyForm Noncommercial 1.0.0; los demás componentes
 conservan sus licencias y atribuciones. El reconocimiento de sus autores no

@@ -2,7 +2,7 @@
 
 Los textos originales de licencia y copyright de esta carpeta se conservan
 con sus componentes. Los encabezados internos de Clang tambien conservan sus
-avisos originales dentro de `Bin/compiler/lib/clang/23/include`.
+avisos originales dentro de `assets/compiler/lib/clang/23/include`.
 
 | Componente | Procedencia / revision | Archivos de aviso |
 | --- | --- | --- |
@@ -57,5 +57,5 @@ https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp
 - libxml2 hash/list/trio: avisos iniciales de hash.c, list.c y trio.c del mismo tag.
 
 La ROM, las fuentes generadas a partir de ella, la DLL local del juego y la
-musica aportada por el usuario se guardan en Datos y se excluyen del paquete
+musica aportada por el usuario se guardan en data y se excluyen del paquete
 publico. Esta carpeta de avisos solo documenta los componentes genericos.

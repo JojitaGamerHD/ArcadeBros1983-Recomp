@@ -2,7 +2,7 @@
  * Arcade Bros 1983 Recomp - records permanentes (experimental)
  * Codigo original independiente de la ROM.
  *
- * El launcher portable arranca Bin/ArcadeBros1983Recomp.exe con Datos/
+ * El launcher portable arranca assets/ArcadeBros1983Recomp.exe con data/
  * como directorio de trabajo. Por ello, el archivo Records/record.dat
  * queda dentro de la carpeta portable, sin escribir en AppData.
  *

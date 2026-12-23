@@ -1,0 +1,64 @@
+name: Release Windows x64 v1.1.0
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-windows.yml'
+      - 'CMakeLists.txt'
+      - 'README.md'
+      - 'assets/**'
+      - 'game.toml'
+      - 'patches/**'
+      - 'src/**'
+      - 'tools/native_module/**'
+      - 'tools/preparar_dependencias.ps1'
+      - 'recomp-ui'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - name: Checkout with pinned UI submodule
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up Python for the verified LLVM extractor
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - name: Prepare pinned NESRecomp and UI dependencies
+        shell: pwsh
+        run: ./tools/preparar_dependencias.ps1
+
+      - name: Build and verify portable ZIP
+        id: package
+        shell: pwsh
+        run: |
+          $python = (Get-Command python.exe -ErrorAction Stop).Source
+          ./tools/native_module/crear_publico.ps1 -Python $python -Version 1.1.0
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear el portable de Windows.' }
+          $zips = @(Get-ChildItem -LiteralPath build -Filter 'ArcadeBros1983-Recomp-v1.1.0-Windows-x64.zip' -File -Recurse)
+          if ($zips.Count -ne 1) { throw 'No se encontró un único ZIP portable.' }
+          $checksum = $zips[0].FullName + '.sha256'
+          if (!(Test-Path -LiteralPath $checksum -PathType Leaf)) { throw 'Falta el archivo SHA-256.' }
+          "zip=$($zips[0].FullName)" >> $env:GITHUB_OUTPUT
+          "checksum=$checksum" >> $env:GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v1.1.0
+          name: Arcade Bros 1983 Recomp v1.1.0 para Windows x64
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            ${{ steps.package.outputs.zip }}
+            ${{ steps.package.outputs.checksum }}

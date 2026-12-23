@@ -1,4 +1,7 @@
-ARCADE BROS 1983 RECOMP — WINDOWS X64
+ARCADE BROS 1983 RECOMP — WINDOWS X64 V1.1.0
+
+El portable contiene un ejecutable principal y tres carpetas:
+ArcadeBros1983Recomp.exe, assets, rom y data.
 
 1. Extrae el ZIP completo en una carpeta donde puedas guardar archivos.
 2. Abre ArcadeBros1983Recomp.exe en la carpeta principal.
@@ -40,7 +43,7 @@ la imagen original de 256 × 240 píxeles y deja espacio para los cuatro
 lados dentro de la ventana.
 Sombras del juego añade sombras al escenario y los personajes. Nivel de
 sombras ajusta su intensidad de 0 a 100 %, con un valor inicial de 60 %.
-F12 guarda la ventana completa con sus efectos en un PNG dentro de Datos.
+F12 guarda la ventana completa con sus efectos en un PNG dentro de data.
 En Gráficos > Filtro visual puedes elegir Grid, Scanlines, CRT o Nítido
 para la partida y la demo. Grid, Scanlines y CRT guardan su intensidad
 por separado. La cuadrícula y las líneas aparecen desde 2× de escala.
@@ -50,24 +53,24 @@ Al terminar la secuencia de fin de partida vuelves al menú principal.
 60 FPS es la opción recomendada. Los modos 120/180 son experimentales:
 la lógica y la velocidad de NES permanecen aproximadamente a 60 FPS.
 
-DATOS PRIVADOS
+CARPETAS DEL PORTABLE
 
-Datos/Cache: ROM y módulo nativo preparados a partir de ella.
-Datos/ROM: copia local de la ROM para futuras versiones del paquete.
-Datos/config.ini: configuración.
-Datos/Records: récord personal.
-Datos/Logs: registros de preparación.
+assets: motor, recursos, herramientas de preparación, manual y avisos.
+rom/Mario Bros..nes: copia privada de la ROM compatible elegida por el jugador.
+data/Cache: código generado y módulo nativo preparados localmente.
+data/config.ini: configuración.
+data/Records: récord personal.
+data/Logs: registros de preparación.
 
-Conserva la carpeta Datos para mantener tus preferencias y récords. Para
-compartir el programa, comparte el ZIP original de la release. Datos contiene
-material privado y no forma parte de ese ZIP.
+Conserva las carpetas data y rom para mantener tus preferencias, récords y ROM.
+El ZIP original no incluye la ROM; se copia localmente al elegirla por primera vez.
 
 MÚSICA OPCIONAL
 
 Activa Música de fondo en Audio para escuchar Overworld Theme de Louswan
 (CC0 1.0). Puedes ajustar el volumen de la música por separado.
 Para usar tu propia música, guarda un M4A compatible con Media Foundation
-como Datos\Music\stage1.m4a dentro de la carpeta extraída y reinicia el
+como data\Music\stage1.m4a dentro de la carpeta extraída y reinicia el
 juego. La pista personal tiene prioridad sobre la incluida.
 La música empieza después de la introducción de cada fase, continúa
 durante la pérdida de una vida y se detiene en Game Over.
@@ -75,7 +78,7 @@ durante la pérdida de una vida y se detiene en Game Over.
 AYUDA Y FUENTES
 
 Si falta la ROM, abre Cargar ROM y elige el archivo .nes. Si la preparación
-falla, consulta Datos/Logs. Comprueba que extrajiste todo el ZIP y
+falla, consulta data/Logs. Comprueba que extrajiste todo el ZIP y
 que la ROM coincide con la revisión admitida.
 
 Esc cancela una asignación de control y Retroceso la borra. Los conflictos
@@ -86,11 +89,11 @@ saturación y el brillo con las flechas o la cruceta. Enter o A guarda
 los cambios. Esc o B restaura los valores anteriores del personaje.
 Hay ocho presets disponibles.
 Primero entra en una partida para capturar la referencia desde tu ROM.
-Los ajustes y presets quedan en Datos/config.ini.
+Los ajustes y presets quedan en data/config.ini.
 
 Proyecto, fuentes, cambios y avisos de componentes:
 https://github.com/JojitaGamerHD/ArcadeBros1983-Recomp
-Consulta también SOURCES.txt y Bin/licenses.
+Consulta también SOURCES.txt y assets/licenses.
 
 Proyecto no oficial, sin afiliación con Nintendo. Mario Bros. y Nintendo son
 marcas de sus respectivos titulares.

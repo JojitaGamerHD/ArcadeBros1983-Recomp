@@ -1,6 +1,6 @@
 // Arcade Bros 1983 Recomp — Lanzador portable para Windows.
 // Este codigo es independiente del codigo generado de la ROM.
-// La ROM queda dentro de la carpeta local Datos/ROM y no se redistribuye.
+// La ROM queda dentro de la carpeta local rom y no se redistribuye.
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -140,19 +140,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return 1;
     }
 
-    const fs::path juego = raiz / L"Bin" / L"ArcadeBros1983Recomp.exe";
-    const fs::path rom = raiz / L"Datos" / L"ROM" / L"Mario Bros..nes";
-    const fs::path datos = raiz / L"Datos";
+    const fs::path juego = raiz / L"assets" / L"ArcadeBros1983Recomp.exe";
+    const fs::path rom = raiz / L"rom" / L"Mario Bros..nes";
+    const fs::path datos = raiz / L"data";
     std::error_code error;
 
     if (!fs::exists(juego, error)) {
-        mostrarError(L"No se encontro Bin\\ArcadeBros1983Recomp.exe. "
+        mostrarError(L"No se encontro assets\\ArcadeBros1983Recomp.exe. "
                      L"Extrae la carpeta completa del juego.");
         return 1;
     }
     fs::create_directories(rom.parent_path(), error);
     if (error) {
-        mostrarError(L"No se pudo crear Datos\\ROM. "
+        mostrarError(L"No se pudo crear la carpeta rom. "
                      L"Coloca el juego en una carpeta con permisos de escritura.");
         return 1;
     }
@@ -164,7 +164,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         fs::remove(rom, error);
         if (error) {
             mostrarError(L"No se pudo eliminar la ROM incompatible. "
-                         L"Revisa los permisos de la carpeta Datos\\ROM.");
+                         L"Revisa los permisos de la carpeta rom.");
             return 1;
         }
     }
@@ -179,15 +179,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         fs::copy_file(elegida, rom, fs::copy_options::overwrite_existing, error);
         if (error || !romCompatible(rom)) {
-            mostrarError(L"No se pudo copiar o verificar la ROM dentro de Datos\\ROM.");
+            mostrarError(L"No se pudo copiar o verificar la ROM dentro de rom.");
             return 1;
         }
     }
 
-    // Directorio de trabajo portable: cualquier ruta relativa queda dentro de Datos/.
+    // Directorio de trabajo portable: cualquier ruta relativa queda dentro de data/.
     fs::create_directories(datos, error);
     if (error) {
-        mostrarError(L"No se pudo preparar la carpeta Datos.");
+        mostrarError(L"No se pudo preparar la carpeta data.");
         return 1;
     }
     return ejecutarJuego(juego, rom, datos) ? 0 : 1;

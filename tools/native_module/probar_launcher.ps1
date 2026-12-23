@@ -38,8 +38,8 @@ $id=[guid]::NewGuid().ToString('N').Substring(0,8)
 $build=Join-Path $buildRaiz ('l102-'+$id)
 $dev=Join-Path $build 'dev'
 $portable=Join-Path $build 'portable'
-$kit=Join-Path $portable 'Bin'
-$datos=Join-Path $portable 'Datos'
+$kit=Join-Path $portable 'assets'
+$datos=Join-Path $portable 'data'
 New-Item -ItemType Directory -Path $build | Out-Null
 $system32=Join-Path $env:SystemRoot 'System32'
 function Ejecutar {
@@ -99,7 +99,7 @@ Write-Host '1/6 Compilando el motor generico con menu integrado, sin generar cod
     'ArcadePrepare','NESRecomp','--parallel','1') 'compilar-herramientas')
 
 Write-Host '2/6 Preparando el portable generico y verificando sus dependencias...'
-New-Item -ItemType Directory -Path $portable,(Join-Path $portable 'rom') | Out-Null
+New-Item -ItemType Directory -Path $portable,(Join-Path $portable 'rom'),$datos | Out-Null
 Copy-Item -LiteralPath $kitAnterior -Destination $kit -Recurse
 $juego=Join-Path $kit 'ArcadeNativeHost.exe'
 foreach ($nombre in @('ArcadeNativeHost.exe','ArcadeNativeHost.lib','ArcadePrepare.exe','NESRecomp.exe','SDL2.dll')) {
@@ -108,7 +108,7 @@ foreach ($nombre in @('ArcadeNativeHost.exe','ArcadeNativeHost.lib','ArcadePrepa
 Copy-Item -LiteralPath (Join-Path $dev 'Release/assets') -Destination (Join-Path $kit 'assets') -Recurse
 if (@(Get-ChildItem -LiteralPath $kit -File -Recurse | Where-Object {
     $_.Extension -in @('.nes','.mp3','.m4a','.wav') -or $_.Name -like 'game_cyc*.c' -or $_.Name -eq 'ArcadeLocalModule.dll'
-}).Count) { throw 'Bin contiene una ROM, musica o un modulo privado.' }
+}).Count) { throw 'assets contiene una ROM, musica o un modulo privado.' }
 foreach ($nombre in @('ArcadeNativeHost','ArcadePrepare','NESRecomp','SDL2')) {
     $programa=Join-Path $kit ($nombre+'.exe')
     if ($nombre -eq 'SDL2') { $programa=Join-Path $kit 'SDL2.dll' }
@@ -131,7 +131,7 @@ $puntero=Join-Path $cacheRaiz ('current-'+$kitId.Substring(0,16)+'.txt')
 $leaf=([IO.File]::ReadAllText($puntero)).Trim()
 if (!$leaf -or $leaf -in @('.','..') -or $leaf -match '[\\/:\x00-\x1f]' -or $leaf.EndsWith('.') -or $leaf.EndsWith(' ')) { throw 'El importador guardo un nombre de cache inseguro.' }
 $cache=[IO.Path]::GetFullPath((Join-Path $cacheRaiz $leaf))
-if (!$cache.StartsWith([IO.Path]::GetFullPath($cacheRaiz)+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'La cache no pertenece a Datos/Cache.' }
+if (!$cache.StartsWith([IO.Path]::GetFullPath($cacheRaiz)+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'La cache no pertenece a data/Cache.' }
 $modulo=Join-Path $cache 'ArcadeLocalModule.dll'
 $romLocal=Join-Path $cache 'game.nes'
 foreach ($p in @($modulo,$romLocal,(Join-Path $cache 'complete.json'))) {
@@ -173,7 +173,7 @@ if (!$resultados['nativo'].Nativos -or $resultados['nativo'].Nativos -ne $result
     $resultados['nativo'].Ciclos -ne $resultados['referencia'].Ciclos) { throw 'Los ciclos recompilados no coinciden.' }
 
 Write-Host '5/6 Comprobando el juego y la pausa mediante ventanas ocultas...'
-if ($huellasKit -ne (Huellas $kit)) { throw 'Bin cambio durante la importacion o la prueba del motor.' }
+if ($huellasKit -ne (Huellas $kit)) { throw 'assets cambio durante la importacion o la prueba del motor.' }
 $musica=Join-Path $raiz 'assets/music/stage1.m4a'
 if (Test-Path -LiteralPath $musica -PathType Leaf) {
     New-Item -ItemType Directory -Path (Join-Path $datos 'Music') -Force | Out-Null
@@ -185,7 +185,7 @@ if (Test-Path -LiteralPath $musica -PathType Leaf) {
 & $helper -Ejecutable $juego -Modulo $modulo -Rom $romLocal -Datos $datos -Salida (Join-Path $build 'ventana')
 
 Write-Host '6/6 Verificando que el kit generico sigue intacto...'
-if ($huellasKit -ne (Huellas $kit)) { throw 'Bin cambio al ejecutar el motor o los menus.' }
+if ($huellasKit -ne (Huellas $kit)) { throw 'assets cambio al ejecutar el motor o los menus.' }
 $resumen=[ordered]@{Juego=$juego;Kit=$kit;Datos=$datos;CachePrivada=$cache;ModuloPrivado=$modulo;
     EstadoYAudioIdenticos=$true;CacheReutilizada=$true;KitSinCambios=$true;CiclosNativos=$resultados['nativo'].Nativos}
 [IO.File]::WriteAllText((Join-Path $build 'resultado.json'),($resumen|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
@@ -193,4 +193,4 @@ Write-Host 'PRUEBA DE MENU INTEGRADO COMPLETADA' -ForegroundColor Green
 Write-Host ('Estado y audio identicos. Ciclos nativos: '+$resultados['nativo'].Nativos)
 Write-Host ('Ejecutable preparado: '+$juego)
 Write-Host ('Resultados y registros: '+$build)
-Write-Host 'Es una prueba local sin ZIP publico; la ROM y la musica permanecen en Datos.'
+Write-Host 'Es una prueba local sin ZIP publico; la ROM y la musica permanecen en data y rom.'

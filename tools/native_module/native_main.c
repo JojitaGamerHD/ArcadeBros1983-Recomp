@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
         ArcadeImportPaths paths = {0};
         rom_ready = arcade_import_cached(&paths) == ARCADE_IMPORT_READY;
         if (!use_data_directory(paths.data) || !paths.config) {
-            MessageBoxW(NULL, L"No se pudo abrir la carpeta local Datos.", L"Arcade Bros 1983 Recomp",
+            MessageBoxW(NULL, L"No se pudo abrir la carpeta local data.", L"Arcade Bros 1983 Recomp",
                         MB_OK | MB_ICONERROR);
             return 2;
         }
