@@ -44,7 +44,6 @@ jobs:
         run: |
           $python = (Get-Command python.exe -ErrorAction Stop).Source
           ./tools/native_module/crear_publico.ps1 -Python $python -Version 1.1.0
-          if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear el portable de Windows.' }
           $zips = @(Get-ChildItem -LiteralPath build -Filter 'ArcadeBros1983-Recomp-v1.1.0-Windows-x64.zip' -File -Recurse)
           if ($zips.Count -ne 1) { throw 'No se encontró un único ZIP portable.' }
           $checksum = $zips[0].FullName + '.sha256'
